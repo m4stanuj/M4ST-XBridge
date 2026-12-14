@@ -38,3 +38,12 @@
 ## EXP-009: L12 1500-Frame Soak & VRAM Leak Check
 - **Result:** `1500` frames at `44.433 FPS` avg / `42.975 FPS` 1% low (`FSR 3.1.6` + `DRS` + `DirectStorage 32 MB`) exhibited **`0.0 MB` VRAM drift** and `0.307 ms` frame-time drift.
 - **Verdict:** **PASSED.**
+
+## EXP-010: RDNA 2 Tier 2 Variable Rate Shading (`--vrs 1x2|2x2` at Native `1080p`)
+- **Hypothesis:** `ID3D12GraphicsCommandList5::RSSetShadingRate` cuts pixel ALU load on `800 draws, 600 ALU` while keeping native `1920x1080` render target edges.
+- **Result (RX 6500M):** `VRS 1x1` = `22.42 FPS` (`44.61 ms`) -> **`VRS 1x2` = `41.77 FPS`** (`+86.3%`) -> **`VRS 2x2` = `75.53 FPS`** (`+236.9%`).
+- **Verdict:** **RETAINED** (VRS reset to `1x1` before upscale/UI pass).
+
+## EXP-011: GPU-Driven `ExecuteIndirect` Draw-Call Batching (`4000 draws, 16 ALU`)
+- **Result (RX 6500M):** Replaced 4,000-iteration CPU `DrawInstanced` loop (`485.13 FPS` avg / `418.57 FPS` 1% low) with single `ExecuteIndirect` (`617.67 FPS` avg / `567.99 FPS` 1% low — **`+27.3%` avg / `+35.7%` 1% low**).
+- **Verdict:** **RETAINED.**

@@ -28,7 +28,7 @@ Target Hardware: **MSI Bravo 15** — AMD Ryzen 7 5800H (8C/16T) | AMD Radeon RX
 | **XBridge Runtime** | `runtime/` (`xbridge_runtime`) | ACTIVE (L7/L15) | RX 6500M adapter selection, D3D12 feature probe, `rdna_profiles` (`APU`/`RDNA1–4`), clean-room `gdk_shim`, `sk_pso_translate` (`ID3D12Device2` hardware-verified) |
 | **XBridge Shader** | `shader/` (`xbridge_shader`) | ACTIVE (L6) | `dxc.exe` SM 6.0 DXIL (`stress_scene`, `upscale_blit`, `async_compute` WaveOps), `ID3D12PipelineLibrary` PSO disk cache |
 | **XBridge Memory** | `memory/` (`xbridge_memory`) | ACTIVE (L4–L5) | `D3D12MA v3.3.1`, `VramBudgetController`, `UploadRingBuffer`, `LruResidencyManager`, `DirectStorageStreamer` (`1.4.0`) |
-| **XBridge Render** | `renderer/` (`xbridge_renderer`) | ACTIVE (L2/L6) | Multi-pass D3D12 engine, `COMPUTE` async queue overlap, `IDXGISwapChain4` + FidelityFX FG swapchain |
+| **XBridge Render** | `renderer/` (`xbridge_renderer`) | ACTIVE (L2/L6/VRS) | Multi-pass D3D12 engine, `COMPUTE` async queue, `ExecuteIndirect` batching, RDNA 2 VRS Tier 2 (`1x2`/`2x2`), `IDXGISwapChain4` + FG, Vulkan `1.4.315` runtime probe |
 | **XBridge Upscaling** | `upscaling/` (`xbridge_upscaling`) | ACTIVE (L8–L9) | CAS pass + `FfxBridge` supporting **FSR `3.1.6`**, **FSR `4.1.2`**, and **FSR `3.1.6` Analytical Frame Generation** |
 | **XBridge Adaptive** | `adaptive/` (`xbridge_adaptive`) | ACTIVE (L10) | EMA DRS (`0.50..1.00`) targeting 30 FPS with hysteresis + VRAM budget pressure clamp |
 | **XBridge Observer** | `profiler/` + `agents/presentmon_capture.py` | ACTIVE (L3/L9) | QPC 1% low, p95/p99, DXGI VRAM & RAM, JSON/CSV, PresentMon `v2.6.1` ETW separation of Rendered vs Displayed FPS |

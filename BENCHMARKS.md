@@ -52,3 +52,11 @@
 - **Cross-Adapter Comparison (`1920x1080`, `1.00` scale, `600 draws, 128 ALU`, CAS):**
   - `[0] AMD Radeon RX 6500M` (`AMD_RDNA2_LowVRAM_4GB`): **`102.54 FPS`** (`9.75 ms` avg, `96.13 FPS` 1% low, `34.27 MB` VRAM) — **`3.04x` faster** than APU iGPU.
   - `[1] AMD Radeon(TM) Graphics` (`AMD_APU_SharedVRAM`, Cezanne): **`33.74 FPS`** (`29.64 ms` avg, `32.17 FPS` 1% low, `53.32 MB` / `7698.01 MB` shared budget).
+
+## 7. RDNA 2 Variable Rate Shading (VRS Tier 2) & `ExecuteIndirect` Batching (`2026-12-14`)
+
+| Optimization Experiment (`1920x1080` Native `1.00`) | Baseline FPS / 1% Low | Optimized FPS / 1% Low | Speedup | Notes |
+| :--- | ---: | ---: | ---: | :--- |
+| **VRS `1x2` (`800 draws, 600 ALU`)** | `22.42` / `22.01` (`1x1`) | **`41.77` / `41.46`** | **`+86.3%`** (`1.86x`) | Native 1080p edge resolution via `RSSetShadingRate` |
+| **VRS `2x2` (`800 draws, 600 ALU`)** | `22.42` / `22.01` (`1x1`) | **`75.53` / `74.46`** | **`+236.9%`** (`3.37x`) | `13.24 ms` avg frame time at native 1080p |
+| **`ExecuteIndirect` (`4000 draws, 16 ALU`)** | `485.13` / `418.57` (CPU loop) | **`617.67` / `567.99`** | **`+27.3%` avg / `+35.7%` 1% low** | Single `ExecuteIndirect` call vs 4,000 CPU draw calls |

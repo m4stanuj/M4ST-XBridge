@@ -71,6 +71,8 @@ struct BenchmarkConfig {
     uint32_t directstorage_bench_mb = 0;
     std::string upscaler_mode = "cas"; // "cas", "fsr3", "fsr4"
     bool frame_gen = false;
+    std::string vrs_rate = "1x1"; // "1x1", "1x2", "2x1", "2x2"
+    bool use_indirect_draws = false;
     std::string output_json_path;
     std::string output_csv_path;
 };

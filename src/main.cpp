@@ -1,4 +1,5 @@
 #include "renderer/dx12_context.hpp"
+#include "renderer/vulkan_probe.hpp"
 #include "runtime/capability_probe.hpp"
 #include "runtime/rdna_profiles.hpp"
 #include "runtime/scarlett_compat/sk_pso.h"
@@ -38,6 +39,8 @@ void print_usage() {
               << "  --directstorage-mb <m>  Benchmark DirectStorage 1.4.0 NVMe->VRAM transfer MB\n"
               << "  --upscaler <mode>       Upscaler: cas, fsr3, fsr4 (default: cas)\n"
               << "  --frame-gen             Enable FidelityFX FSR 3.1.x analytical Frame Generation (requires --windowed)\n"
+              << "  --vrs <rate>            Variable Rate Shading Tier 1/2: 1x1, 1x2, 2x1, 2x2 (default: 1x1)\n"
+              << "  --indirect              Use D3D12 ExecuteIndirect multi-draw batching\n"
               << "  --no-pso-cache          Disable ID3D12PipelineLibrary disk cache\n"
               << "  --adapter <idx>         Override DXGI adapter index\n"
               << "  --shader-dir <path>     Directory containing compiled .cso shaders\n"
@@ -108,6 +111,20 @@ void print_probe(const std::string& exe_dir) {
               << "DXGI Local VRAM Budget: " << mem.local_budget_mb << " MB"
               << " (Current Usage: " << mem.local_usage_mb << " MB)\n"
               << "DXGI Non-Local Budget: " << mem.non_local_budget_mb << " MB\n";
+    std::cout << "\n=== Vulkan Runtime Probe (vulkan-1.dll) ===\n";
+    const auto vk = xbridge::renderer::probe_vulkan_runtime();
+    if (vk.loader_found) {
+        std::cout << "Vulkan Instance: " << vk.instance_major << "." << vk.instance_minor << "." << vk.instance_patch << "\n";
+        for (size_t i = 0; i < vk.devices.size(); ++i) {
+            const auto& d = vk.devices[i];
+            std::cout << "  [" << i << "] " << d.device_name
+                      << " | API=" << d.api_major << "." << d.api_minor << "." << d.api_patch
+                      << " | Type=" << (d.device_type == 2 ? "Discrete" : (d.device_type == 1 ? "Integrated" : "Other"))
+                      << " | Vendor=0x" << std::hex << d.vendor_id << " Device=0x" << d.device_id << std::dec << "\n";
+        }
+    } else {
+        std::cout << "Vulkan unavailable: " << vk.note << "\n";
+    }
 #ifdef XBRIDGE_HAS_FFX
     xbridge::upscaling::FfxBridge ffx;
     std::string ffx_err;
@@ -284,6 +301,10 @@ int main(int argc, char** argv) {
             cfg.upscaler_mode = next_val("--upscaler");
         } else if (arg == "--frame-gen") {
             cfg.frame_gen = true;
+        } else if (arg == "--vrs") {
+            cfg.vrs_rate = next_val("--vrs");
+        } else if (arg == "--indirect") {
+            cfg.use_indirect_draws = true;
         } else if (arg == "--no-pso-cache") {
             cfg.use_pso_cache = false;
         } else if (arg == "--adapter") {

@@ -2,6 +2,7 @@
 
 #include "adaptive/controller.hpp"
 #include "memory/direct_storage_streamer.hpp"
+#include "memory/upload_ring.hpp"
 #include "memory/vram_budget.hpp"
 #include "profiler/telemetry.hpp"
 #include "runtime/capability_probe.hpp"
@@ -20,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -745,6 +747,101 @@ bool Dx12BenchmarkRunner::run(
     profiler::TelemetryCollector telemetry;
     telemetry.reserve(config.frames);
 
+    // Variable Rate Shading (VRS Tier 1/2) setup
+    D3D12_SHADING_RATE vrs_rate = D3D12_SHADING_RATE_1X1;
+    if (out_summary.features.variable_shading_rate_tier >= 1) {
+        if (config.vrs_rate == "1x2") vrs_rate = D3D12_SHADING_RATE_1X2;
+        else if (config.vrs_rate == "2x1") vrs_rate = D3D12_SHADING_RATE_2X1;
+        else if (config.vrs_rate == "2x2") vrs_rate = D3D12_SHADING_RATE_2X2;
+    }
+    Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList5> cmd5;
+    cmd.As(&cmd5);
+
+    // GPU-driven ExecuteIndirect multi-draw batching setup
+    struct IndirectDrawCommand {
+        DrawConstants constants;
+        D3D12_DRAW_ARGUMENTS draw;
+    };
+    static_assert(sizeof(IndirectDrawCommand) == 48, "Expected 48-byte indirect draw entry");
+
+    Microsoft::WRL::ComPtr<ID3D12CommandSignature> cmd_sig;
+    Microsoft::WRL::ComPtr<D3D12MA::Allocation> indirect_alloc;
+    Microsoft::WRL::ComPtr<ID3D12Resource> indirect_buf;
+    if (config.use_indirect_draws && config.draw_calls > 0) {
+        D3D12_INDIRECT_ARGUMENT_DESC args[2]{};
+        args[0].Type = D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT;
+        args[0].Constant.RootParameterIndex = 0;
+        args[0].Constant.DestOffsetIn32BitValues = 0;
+        args[0].Constant.Num32BitValuesToSet = 8;
+        args[1].Type = D3D12_INDIRECT_ARGUMENT_TYPE_DRAW;
+
+        D3D12_COMMAND_SIGNATURE_DESC sig_desc{};
+        sig_desc.ByteStride = sizeof(IndirectDrawCommand);
+        sig_desc.NumArgumentDescs = 2;
+        sig_desc.pArgumentDescs = args;
+        if (FAILED(device->CreateCommandSignature(&sig_desc, root_sig.Get(), IID_PPV_ARGS(&cmd_sig)))) {
+            if (hwnd) DestroyWindow(hwnd);
+            out_error = "CreateCommandSignature failed for ExecuteIndirect.";
+            return false;
+        }
+
+        const uint64_t buf_bytes = static_cast<uint64_t>(config.draw_calls) * sizeof(IndirectDrawCommand);
+        D3D12MA::ALLOCATION_DESC ad{};
+        ad.HeapType = D3D12_HEAP_TYPE_DEFAULT;
+        D3D12_RESOURCE_DESC rd{};
+        rd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        rd.Width = buf_bytes;
+        rd.Height = 1;
+        rd.DepthOrArraySize = 1;
+        rd.MipLevels = 1;
+        rd.SampleDesc.Count = 1;
+        rd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        if (FAILED(allocator->CreateResource(&ad, &rd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, &indirect_alloc, IID_PPV_ARGS(&indirect_buf)))) {
+            if (hwnd) DestroyWindow(hwnd);
+            out_error = "Failed to allocate ExecuteIndirect buffer.";
+            return false;
+        }
+
+        memory::UploadRingBuffer upload_ring;
+        if (!upload_ring.init(allocator.Get(), std::max<uint64_t>(buf_bytes + 4096, 1024ULL * 1024ULL))) {
+            if (hwnd) DestroyWindow(hwnd);
+            out_error = "Failed to initialize UploadRingBuffer for ExecuteIndirect.";
+            return false;
+        }
+
+        const uint64_t init_fence = next_fence_value++;
+        auto slice = upload_ring.allocate(buf_bytes, 256, init_fence);
+        if (!slice.valid()) {
+            if (hwnd) DestroyWindow(hwnd);
+            out_error = "UploadRingBuffer allocation failed for ExecuteIndirect.";
+            return false;
+        }
+
+        auto* cmds_ptr = reinterpret_cast<IndirectDrawCommand*>(slice.cpu_ptr);
+        for (uint32_t d = 0; d < config.draw_calls; ++d) {
+            cmds_ptr[d].constants.time_sec = 0.25f;
+            cmds_ptr[d].constants.draw_index = d;
+            cmds_ptr[d].constants.total_draws = config.draw_calls;
+            cmds_ptr[d].constants.alu_iterations = config.alu_iterations;
+            cmds_ptr[d].constants.render_width = static_cast<float>(render_w);
+            cmds_ptr[d].constants.render_height = static_cast<float>(render_h);
+            cmds_ptr[d].constants.sharpness = 0.35f;
+            cmds_ptr[d].constants.reserved = 0.0f;
+            cmds_ptr[d].draw = { 6, 1, 0, 0 };
+        }
+
+        allocators[0]->Reset();
+        cmd->Reset(allocators[0].Get(), nullptr);
+        cmd->CopyBufferRegion(indirect_buf.Get(), 0, slice.resource, slice.offset, buf_bytes);
+        transition_resource(cmd.Get(), indirect_buf.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT);
+        cmd->Close();
+        ID3D12CommandList* init_lists[] = { cmd.Get() };
+        queue->ExecuteCommandLists(1, init_lists);
+        queue->Signal(fence.Get(), init_fence);
+        wait_for_fence(init_fence);
+        upload_ring.reclaim_completed(init_fence);
+    }
+
     double peak_local_vram_mb = 0.0;
     double last_local_budget_mb = 0.0;
     double peak_process_ram_mb = 0.0;
@@ -802,6 +899,10 @@ bool Dx12BenchmarkRunner::run(
         cmd->SetGraphicsRootSignature(root_sig.Get());
         cmd->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
+        if (cmd5 && vrs_rate != D3D12_SHADING_RATE_1X1) {
+            cmd5->RSSetShadingRate(vrs_rate, nullptr);
+        }
+
         DrawConstants dc{};
         dc.time_sec = static_cast<float>(f) * (1.0f / 60.0f);
         dc.total_draws = config.draw_calls;
@@ -810,10 +911,18 @@ bool Dx12BenchmarkRunner::run(
         dc.render_height = static_cast<float>(render_h);
         dc.sharpness = 0.35f;
 
-        for (uint32_t d = 0; d < config.draw_calls; ++d) {
-            dc.draw_index = d;
-            cmd->SetGraphicsRoot32BitConstants(0, 8, &dc, 0);
-            cmd->DrawInstanced(6, 1, 0, 0);
+        if (config.use_indirect_draws && cmd_sig && indirect_buf) {
+            cmd->ExecuteIndirect(cmd_sig.Get(), config.draw_calls, indirect_buf.Get(), 0, nullptr, 0);
+        } else {
+            for (uint32_t d = 0; d < config.draw_calls; ++d) {
+                dc.draw_index = d;
+                cmd->SetGraphicsRoot32BitConstants(0, 8, &dc, 0);
+                cmd->DrawInstanced(6, 1, 0, 0);
+            }
+        }
+
+        if (cmd5 && vrs_rate != D3D12_SHADING_RATE_1X1) {
+            cmd5->RSSetShadingRate(D3D12_SHADING_RATE_1X1, nullptr);
         }
 
         transition_resource(cmd.Get(), internal_rt.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);

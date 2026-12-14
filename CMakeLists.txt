@@ -147,6 +147,8 @@ target_link_libraries(xbridge_runtime PUBLIC xbridge_profiler d3d12 dxgi dxguid)
 add_library(xbridge_renderer STATIC
     renderer/dx12_context.cpp
     renderer/dx12_context.hpp
+    renderer/vulkan_probe.cpp
+    renderer/vulkan_probe.hpp
 )
 target_include_directories(xbridge_renderer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(xbridge_renderer PUBLIC
