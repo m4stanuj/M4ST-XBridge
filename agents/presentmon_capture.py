@@ -19,7 +19,8 @@ RESULTS_DIR = ROOT / "benchmarks" / "results"
 
 def parse_presentmon_csv(csv_path: Path) -> dict[str, Any]:
     """Parse PresentMon v2 (--v2_metrics) CSV into Presented/Displayed FPS and GPU Busy metrics."""
-    rows = list(csv.DictReader(csv_path.open("r", encoding="utf-8", errors="replace")))
+    with csv_path.open("r", encoding="utf-8", errors="replace") as f:
+        rows = list(csv.DictReader(f))
     if not rows:
         return {"rows": 0, "error": "No PresentMon rows captured"}
 
