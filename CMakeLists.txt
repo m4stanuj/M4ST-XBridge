@@ -24,6 +24,40 @@ if(MSVC AND TARGET D3D12MemoryAllocator)
     target_compile_options(D3D12MemoryAllocator PRIVATE /w)
 endif()
 
+# Download and extract Microsoft.Direct3D.DirectStorage 1.4.0 NuGet package
+set(DSTORAGE_NUPKG_URL "https://www.nuget.org/api/v2/package/Microsoft.Direct3D.DirectStorage/1.4.0")
+set(DSTORAGE_DIR "${CMAKE_CURRENT_BINARY_DIR}/_deps/directstorage-1.4.0")
+set(DSTORAGE_NUPKG "${CMAKE_CURRENT_BINARY_DIR}/_deps/directstorage-1.4.0.nupkg")
+if(NOT EXISTS "${DSTORAGE_DIR}/native/include/dstorage.h")
+    file(MAKE_DIRECTORY "${DSTORAGE_DIR}")
+    if(NOT EXISTS "${DSTORAGE_NUPKG}")
+        message(STATUS "Downloading Microsoft.Direct3D.DirectStorage 1.4.0 NuGet...")
+        file(DOWNLOAD "${DSTORAGE_NUPKG_URL}" "${DSTORAGE_NUPKG}" SHOW_PROGRESS STATUS DS_DL_STATUS)
+        list(GET DS_DL_STATUS 0 DS_DL_CODE)
+        if(NOT DS_DL_CODE EQUAL 0)
+            message(FATAL_ERROR "Failed to download DirectStorage NuGet: ${DS_DL_STATUS}")
+        endif()
+    endif()
+    file(ARCHIVE_EXTRACT INPUT "${DSTORAGE_NUPKG}" DESTINATION "${DSTORAGE_DIR}")
+endif()
+set(DSTORAGE_INCLUDE_DIR "${DSTORAGE_DIR}/native/include")
+set(DSTORAGE_LIB "${DSTORAGE_DIR}/native/lib/x64/dstorage.lib")
+set(DSTORAGE_DLL "${DSTORAGE_DIR}/native/bin/x64/dstorage.dll")
+set(DSTORAGE_CORE_DLL "${DSTORAGE_DIR}/native/bin/x64/dstoragecore.dll")
+
+# FidelityFX SDK v2.4.0 (expected in build/release/_deps/fidelityfx-2.4.0 or FFX_SDK_ROOT)
+set(FFX_SDK_ROOT "${CMAKE_BINARY_DIR}/_deps/fidelityfx-2.4.0/Kits/FidelityFX" CACHE PATH "Path to Kits/FidelityFX")
+if(NOT EXISTS "${FFX_SDK_ROOT}/api/include/ffx_api.h")
+    set(FFX_SDK_ROOT "${CMAKE_SOURCE_DIR}/build/release/_deps/fidelityfx-2.4.0/Kits/FidelityFX")
+endif()
+if(EXISTS "${FFX_SDK_ROOT}/api/include/ffx_api.h")
+    message(STATUS "Using FidelityFX SDK: ${FFX_SDK_ROOT}")
+    set(XBRIDGE_HAS_FFX TRUE)
+else()
+    message(WARNING "FidelityFX SDK not found at ${FFX_SDK_ROOT}; building without FSR3/FG DLL integration.")
+    set(XBRIDGE_HAS_FFX FALSE)
+endif()
+
 # Locate DirectX Shader Compiler (dxc.exe) from Windows 10/11 SDK
 find_program(DXC_EXECUTABLE
     NAMES dxc dxc.exe
@@ -51,8 +85,15 @@ target_link_libraries(xbridge_profiler PUBLIC psapi)
 add_library(xbridge_memory STATIC
     memory/vram_budget.cpp
     memory/vram_budget.hpp
+    memory/residency_manager.cpp
+    memory/residency_manager.hpp
+    memory/upload_ring.cpp
+    memory/upload_ring.hpp
+    memory/direct_storage_streamer.cpp
+    memory/direct_storage_streamer.hpp
 )
-target_include_directories(xbridge_memory PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_include_directories(xbridge_memory PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include "${DSTORAGE_INCLUDE_DIR}")
+target_link_libraries(xbridge_memory PUBLIC D3D12MemoryAllocator d3d12 "${DSTORAGE_LIB}")
 
 add_library(xbridge_adaptive STATIC
     adaptive/controller.cpp
@@ -61,11 +102,27 @@ add_library(xbridge_adaptive STATIC
 target_include_directories(xbridge_adaptive PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(xbridge_adaptive PUBLIC xbridge_memory)
 
-add_library(xbridge_upscaling STATIC
+set(XBRIDGE_UPSCALING_SOURCES
     upscaling/upscaler.cpp
     upscaling/upscaler.hpp
 )
+if(XBRIDGE_HAS_FFX)
+    list(APPEND XBRIDGE_UPSCALING_SOURCES
+        upscaling/ffx_bridge.cpp
+        upscaling/ffx_bridge.hpp
+    )
+endif()
+add_library(xbridge_upscaling STATIC ${XBRIDGE_UPSCALING_SOURCES})
 target_include_directories(xbridge_upscaling PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include)
+if(XBRIDGE_HAS_FFX)
+    target_compile_definitions(xbridge_upscaling PUBLIC XBRIDGE_HAS_FFX=1)
+    target_include_directories(xbridge_upscaling PUBLIC
+        "${FFX_SDK_ROOT}/api/include"
+        "${FFX_SDK_ROOT}/upscalers/include"
+        "${FFX_SDK_ROOT}/framegeneration/include"
+    )
+    target_link_libraries(xbridge_upscaling PUBLIC d3d12 dxgi)
+endif()
 
 add_library(xbridge_shader STATIC
     shader/shader_cache.cpp
@@ -76,6 +133,8 @@ target_include_directories(xbridge_shader PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${C
 add_library(xbridge_runtime STATIC
     runtime/capability_probe.cpp
     runtime/capability_probe.hpp
+    runtime/gdk_shim.cpp
+    runtime/gdk_shim.hpp
 )
 target_include_directories(xbridge_runtime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(xbridge_runtime PUBLIC xbridge_profiler d3d12 dxgi dxguid)
@@ -119,14 +178,30 @@ compile_hlsl_shader("shader/hlsl/stress_scene.hlsl" "VSMain" "vs_6_0" "stress_sc
 compile_hlsl_shader("shader/hlsl/stress_scene.hlsl" "PSMain" "ps_6_0" "stress_scene.ps.cso")
 compile_hlsl_shader("shader/hlsl/upscale_blit.hlsl" "VSMain" "vs_6_0" "upscale_blit.vs.cso")
 compile_hlsl_shader("shader/hlsl/upscale_blit.hlsl" "PSMain" "ps_6_0" "upscale_blit.ps.cso")
+compile_hlsl_shader("shader/hlsl/async_compute.hlsl" "CSMain" "cs_6_0" "async_compute.cs.cso")
 
 add_custom_target(xbridge_shaders ALL DEPENDS ${XBRIDGE_COMPILED_SHADERS})
 
 add_executable(xbridge_bench src/main.cpp)
 add_dependencies(xbridge_bench xbridge_shaders)
 target_link_libraries(xbridge_bench PRIVATE xbridge_renderer)
+add_custom_command(TARGET xbridge_bench POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DSTORAGE_DLL}" "$<TARGET_FILE_DIR:xbridge_bench>/dstorage.dll"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DSTORAGE_CORE_DLL}" "$<TARGET_FILE_DIR:xbridge_bench>/dstoragecore.dll"
+)
+if(XBRIDGE_HAS_FFX)
+    add_custom_command(TARGET xbridge_bench POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FFX_SDK_ROOT}/signedbin/amd_fidelityfx_loader_dx12.dll" "$<TARGET_FILE_DIR:xbridge_bench>/amd_fidelityfx_loader_dx12.dll"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FFX_SDK_ROOT}/signedbin/amd_fidelityfx_upscaler_dx12.dll" "$<TARGET_FILE_DIR:xbridge_bench>/amd_fidelityfx_upscaler_dx12.dll"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FFX_SDK_ROOT}/signedbin/amd_fidelityfx_framegeneration_dx12.dll" "$<TARGET_FILE_DIR:xbridge_bench>/amd_fidelityfx_framegeneration_dx12.dll"
+    )
+endif()
 
 enable_testing()
 add_executable(xbridge_tests tests/test_core.cpp)
-target_link_libraries(xbridge_tests PRIVATE xbridge_profiler xbridge_memory xbridge_adaptive)
+target_link_libraries(xbridge_tests PRIVATE xbridge_profiler xbridge_memory xbridge_adaptive xbridge_runtime)
+add_custom_command(TARGET xbridge_tests POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DSTORAGE_DLL}" "$<TARGET_FILE_DIR:xbridge_tests>/dstorage.dll"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DSTORAGE_CORE_DLL}" "$<TARGET_FILE_DIR:xbridge_tests>/dstoragecore.dll"
+)
 add_test(NAME xbridge_core_unit_tests COMMAND xbridge_tests)

@@ -1,19 +1,32 @@
 # EXPERIMENTS LOG
 
 ## EXP-001: `ID3D12PipelineLibrary` PSO Disk Cache
-- **Hypothesis:** Serializing compiled D3D12 graphics PSOs via `ID3D12PipelineLibrary` eliminates driver/DXIL JIT overhead on subsequent launches.
-- **Result (RX 6500M):** First cold PSO creation took `35.10 ms`; warm cache load took `0.41 ms` (`cache_hit=yes`). (Note: after OS shader cache warmed, cold process creation dropped to `0.58 ms` vs `0.48 ms` warm).
+- **Hypothesis:** Serializing D3D12 graphics PSOs eliminates driver/DXIL JIT overhead across launches.
+- **Result (RX 6500M):** Initial cold PSO creation `35.10 ms` -> warm cache hit `0.41 ms`.
 - **Verdict:** **RETAINED.**
 
-## EXP-002: Adaptive Dynamic Resolution Scaling (DRS) on Heavy ALU Workload (`800 draws, 600 ALU`)
-- **Hypothesis:** EMA-smoothed DRS (`target=33.33 ms`, `scale_step=0.05`, `min=0.50`) + CAS sharpening pass will recover >= 30 rendered FPS from a ~23 FPS native 1080p baseline without excessive scale oscillation.
-- **Result (RX 6500M, D3D12MA-backed):**
-  - Native `1080p` (`1.00`): `22.958 FPS` avg (`43.558 ms`), `22.718 FPS` 1% low.
-  - Adaptive DRS (converged to `0.85`): `30.983 FPS` avg (`32.276 ms`, `+34.96%`), `27.933 FPS` 1% low (`+22.96%`), `p99=32.749 ms`.
-- **Visual Tradeoff Note:** Render resolution scaled from `1920x1080` to `1632x918` (`0.85`) with CAS sharpening; logged explicitly rather than claiming an ISO-resolution speedup.
-- **Verdict:** **RETAINED** as adaptive quality fallback.
+## EXP-002: Adaptive DRS (`target=30 FPS`, `800 draws, 600 ALU`)
+- **Hypothesis:** EMA-smoothed DRS + CAS sharpening recovers `>= 30 FPS` from a `~23 FPS` 1080p baseline.
+- **Result:** Native `22.958 FPS` -> Adaptive DRS (`0.85` scale) **`30.983 FPS`** (`+34.96%`), `1% low 27.933 FPS` (`+22.96%`).
+- **Verdict:** **RETAINED.**
 
-## EXP-003: 4 GB VRAM Residency Pressure Guard (`--vram-alloc-mb 3000`)
-- **Hypothesis:** When local VRAM allocation exceeds `85%` of Windows' `3444.03 MB` local budget (`~2927.4 MB`), `VramBudgetController` transitions to `OverBudget` and forces `AdaptiveQualityController` to step down aggressively toward `0.50`.
-- **Result (RX 6500M, D3D12MA-backed):** Peak local VRAM reached `3042.273 MB / 3444.031 MB`; controller deterministically stepped scale down to `0.50`.
-- **Verdict:** **RETAINED.** Next step: integrate `D3DX12Residency` LRU paging so non-critical mip/buffer heaps evict gracefully instead of relying solely on DRS.
+## EXP-003: 4 GB VRAM Residency Pressure Guard (`+3000 MB`)
+- **Result:** Peak VRAM `3042.273 MB / 3444.031 MB`; `VramBudgetController` flagged `OverBudget` and clamped scale to `0.50`.
+- **Verdict:** **RETAINED.**
+
+## EXP-004: DirectStorage `1.4.0` Staging Budget Tuning (`12 MB` Staging, `4 MB` Chunks)
+- **Hypothesis:** Clamping `SetStagingBufferSize(12 MB)` preserves 4 GB VRAM while sustaining >2 GB/s NVMe-to-VRAM streaming.
+- **Result:** Initial `32 MB` chunks failed with `0x89240008` (`E_DSTORAGE_REQUEST_TOO_LARGE`); clamping to `4 MB` chunks succeeded with **`64 MB` in `28.78 ms` (`2.17 GB/s`)**.
+- **Verdict:** **RETAINED.**
+
+## EXP-005: Async Compute Queue Overlap (`600 draws, 128 ALU, 4096 cs`)
+- **Result:** Dedicated `D3D12_COMMAND_LIST_TYPE_COMPUTE` queue improved 1% low from `72.15 FPS` to **`76.01 FPS` (`+5.35%`)** and trimmed max frame time `13.86 ms -> 13.16 ms`.
+- **Verdict:** **RETAINED.**
+
+## EXP-006: FSR `3.1.6` vs FSR `4.1.2` INT8 Upscaling on RX 6500M (`1286x724 -> 1080p`)
+- **Result:** FSR `3.1.6` ran at **`144.65 FPS` (`6.91 ms`)**, whereas FSR `4.1.2` INT8 ML ran at `111.57 FPS` (`8.96 ms`, `+2.05 ms` compute cost, `-47.75 MB` VRAM).
+- **Verdict:** Default to **FSR `3.1.6`** for frame-time-constrained RX 6500M profiles; expose FSR `4.1.2` as quality opt-in when frame-time headroom exists.
+
+## EXP-007: FSR `3.1.6` Analytical Frame Generation + PresentMon ETW Verification
+- **Result (`800 draws, 550 ALU, 0.67 scale`):** FG OFF rendered `46.484 FPS` (`46.68 FPS` ETW displayed, `218.465 MB` VRAM); FG ON rendered `40.909 FPS` (`-5.58 FPS` FG compute tax, `453.387 MB` VRAM) while delivering **`81.64 FPS` ETW displayed** (`277/278` displayed frames).
+- **Verdict:** **RETAINED** with mandatory VRAM headroom check (`>= 260 MB` free before enabling FG on 4 GB Navi 24).

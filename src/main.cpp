@@ -1,5 +1,8 @@
 #include "renderer/dx12_context.hpp"
 #include "runtime/capability_probe.hpp"
+#ifdef XBRIDGE_HAS_FFX
+#include "upscaling/ffx_bridge.hpp"
+#endif
 #include "xbridge/types.hpp"
 
 #include <cstdlib>
@@ -24,6 +27,11 @@ void print_usage() {
               << "  --vram-alloc-mb <mb>    Extra DEFAULT-heap VRAM allocation MB (default: 0)\n"
               << "  --windowed              Present to real Win32 swapchain instead of headless offscreen\n"
               << "  --adaptive              Enable dynamic resolution scaling targeting 30 FPS\n"
+              << "  --compute-mode <m>      Compute workload mode: none, serial, async (default: none)\n"
+              << "  --compute-iters <n>     Compute shader loop iterations (default: 256)\n"
+              << "  --directstorage-mb <m>  Benchmark DirectStorage 1.4.0 NVMe->VRAM transfer MB\n"
+              << "  --upscaler <mode>       Upscaler: cas, fsr3, fsr4 (default: cas)\n"
+              << "  --frame-gen             Enable FidelityFX FSR 3.1.x analytical Frame Generation (requires --windowed)\n"
               << "  --no-pso-cache          Disable ID3D12PipelineLibrary disk cache\n"
               << "  --adapter <idx>         Override DXGI adapter index\n"
               << "  --shader-dir <path>     Directory containing compiled .cso shaders\n"
@@ -31,7 +39,7 @@ void print_usage() {
               << "  --output-csv <path>     Write per-frame CSV samples\n";
 }
 
-void print_probe() {
+void print_probe(const std::string& exe_dir) {
     const auto adapters = xbridge::runtime::enumerate_adapters(true);
     std::cout << "=== DXGI 1.6 Hardware Adapters ===\n";
     for (const auto& a : adapters) {
@@ -75,6 +83,24 @@ void print_probe() {
               << "DXGI Local VRAM Budget: " << mem.local_budget_mb << " MB"
               << " (Current Usage: " << mem.local_usage_mb << " MB)\n"
               << "DXGI Non-Local Budget: " << mem.non_local_budget_mb << " MB\n";
+#ifdef XBRIDGE_HAS_FFX
+    xbridge::upscaling::FfxBridge ffx;
+    std::string ffx_err;
+    if (ffx.load_dll(exe_dir, ffx_err)) {
+        std::cout << "\n=== AMD FidelityFX SDK v2.4.0 Providers on GPU ===\n";
+        std::cout << "Upscalers:";
+        for (const auto& v : ffx.query_upscale_versions(device.Get())) {
+            std::cout << " [" << v.name << "]";
+        }
+        std::cout << "\nFrameGen :";
+        for (const auto& v : ffx.query_framegen_versions(device.Get())) {
+            std::cout << " [" << v.name << "]";
+        }
+        std::cout << "\n";
+    }
+#else
+    (void)exe_dir;
+#endif
 }
 
 } // namespace
@@ -120,6 +146,16 @@ int main(int argc, char** argv) {
             cfg.windowed = true;
         } else if (arg == "--adaptive") {
             cfg.adaptive_drs = true;
+        } else if (arg == "--compute-mode") {
+            cfg.compute_mode = next_val("--compute-mode");
+        } else if (arg == "--compute-iters") {
+            cfg.compute_iterations = static_cast<uint32_t>(std::stoul(next_val("--compute-iters")));
+        } else if (arg == "--directstorage-mb") {
+            cfg.directstorage_bench_mb = static_cast<uint32_t>(std::stoul(next_val("--directstorage-mb")));
+        } else if (arg == "--upscaler") {
+            cfg.upscaler_mode = next_val("--upscaler");
+        } else if (arg == "--frame-gen") {
+            cfg.frame_gen = true;
         } else if (arg == "--no-pso-cache") {
             cfg.use_pso_cache = false;
         } else if (arg == "--adapter") {
@@ -138,7 +174,7 @@ int main(int argc, char** argv) {
     }
 
     if (probe_only) {
-        print_probe();
+        print_probe(std::filesystem::path(argv[0]).parent_path().string());
         return 0;
     }
 
@@ -172,8 +208,13 @@ int main(int argc, char** argv) {
               << "Peak Local VRAM:  " << summary.peak_local_vram_mb << " MB / "
               << summary.local_vram_budget_mb << " MB budget\n"
               << "Peak Process RAM: " << summary.peak_process_ram_mb << " MB\n"
+              << "Upscaler:         " << summary.upscaler_version << "\n"
               << "Frame Gen Active: " << (summary.frame_generation_active ? "yes" : "no")
-              << " (Displayed FPS: " << summary.avg_displayed_fps << ")\n";
+              << " (" << summary.framegen_version << ", Note: use PresentMon for true Displayed FPS)\n";
+    if (cfg.directstorage_bench_mb > 0) {
+        std::cout << "DirectStorage:    " << cfg.directstorage_bench_mb << " MB in "
+                  << summary.directstorage_ms << " ms (" << summary.directstorage_gbps << " GB/s)\n";
+    }
 
     return 0;
 }

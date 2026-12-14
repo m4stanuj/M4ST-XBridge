@@ -3,21 +3,37 @@
 **Hardware Verified (`xbridge_bench.exe --probe`):**
 - **CPU:** AMD Ryzen 7 5800H with Radeon Graphics (8C/16T)
 - **Primary dGPU:** AMD Radeon RX 6500M (`Vendor=0x1002`, `Device=0x743f`, `4051 MB` Dedicated VRAM, `3444.03 MB` OS Local Budget, `SM 6.7`, Wave Ops `32-64`, `DXR Tier 1.1`, `Mesh Tier 1.0`, `Sampler Feedback Tier 1.0`, `VRS Tier 2`, `Allow Tearing = yes`)
+- **FidelityFX SDK `v2.4.0` Providers Enumerated on RX 6500M:** Upscalers `[4.1.2] [3.1.6] [2.3.4]`, FrameGen `[3.1.6]`
 - **System RAM:** `15.38 GB`
 
-> All measurements below record **Rendered FPS** separately from **Displayed (Frame-Generated) FPS**. Frame Generation is **OFF** (`frame_generation_active: false`) in all baseline runs below.
+> **Rendered FPS** is always recorded separately from **Displayed (Frame-Generated) FPS** using QPC frame pacing (`xbridge_bench`) and independent **PresentMon v2.6.1 ETW** traces.
 
-## 1. D3D12MA v3.3.1-Backed Reproducible Runs (`2026-12-14`)
+## 1. FidelityFX FSR 3.1.6 & Frame Generation + PresentMon ETW (`1920x1080` Windowed, `scale=0.67`, `800 draws`, `550 ALU`)
 
-| Scenario | Resolution / Scale | Avg Rendered FPS | 1% Low FPS | Avg Frame (ms) | p99 Frame (ms) | Peak Local VRAM (MB) | Peak RAM (MB) | Displayed FPS (FG Off) |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Moderate Stress (`800 draws, 128 ALU`, Cold PSO)** | `1920x1080` (`1.00`) | 102.48 | 100.17 | 9.76 | 9.97 | 34.27 | 44.34 | 102.48 |
-| **Moderate Stress (`800 draws, 128 ALU`, Warm PSO)** | `1920x1080` (`1.00`) | 101.76 | 97.45 | 9.83 | 10.20 | 34.27 | 44.25 | 101.76 |
-| **Heavy Stress Baseline (`800 draws, 600 ALU`)** | `1920x1080` (`1.00`) | 22.958 | 22.718 | 43.558 | 43.869 | 34.273 | 44.211 | 22.958 |
-| **Heavy Stress + Adaptive DRS (`target=30 FPS`)** | `1920x1080` -> `0.85` | **30.983** | **27.933** | **32.276** | **32.749** | 34.273 | 44.207 | 30.983 |
-| **VRAM Pressure Test (`+3000 MB` D3D12MA DEFAULT)** | `1920x1080` -> `0.50` | 132.101 | — | — | — | **3042.273** | — | 132.101 |
+| Mode | App Rendered FPS (QPC) | 1% Low Rendered FPS | Avg Render Frame (ms) | PresentMon ETW Displayed FPS | ETW Frame Interval (ms) | Displayed / Captured Frames | Peak Local VRAM (MB) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **FSR `3.1.6` Upscaling (FG OFF)** | **46.484** | **41.555** | 21.513 | **46.68** | 21.422 | `138 / 138` | 218.465 |
+| **FSR `3.1.6` + FG `3.1.6` (FG ON)** | **40.909** (`-5.58`) | **34.573** | 24.444 | **81.64** (`+74.9%`) | 12.204 | `277 / 278` | **453.387** (`+234.9`) |
 
-## 2. Pre-D3D12MA Comparison Notes (Earlier Baseline Runs)
-- **Windowed `IDXGISwapChain4` Smoke (`1280x720`, `400 draws, 64 ALU`, `ALLOW_TEARING`):** `452.32 FPS` avg, `358.35 FPS` 1% low, `2.21 ms` avg frame time, `21.27 MB` VRAM.
-- **Cold PSO vs Warm `ID3D12PipelineLibrary` Disk Cache (First Cold Run):** `35.10 ms` cold PSO creation -> `0.41 ms` warm cache hit (~85x speedup).
-- **Fixed `67%` Render Scale (`1286x724 -> 1080p CAS`, `800 draws, 128 ALU`):** `208.48 FPS` avg vs `102.98 FPS` native (`2.02x` throughput).
+## 2. FSR `3.1.6` vs FSR `4.1.2` INT8 Upscaling (`1286x724 -> 1080p` Headless, `800 draws`, `128 ALU`)
+
+| Upscaler | Avg Rendered FPS | 1% Low FPS | Avg Frame (ms) | Peak Local VRAM (MB) | Peak RAM (MB) |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| **FSR `3.1.6` (Analytical)** | **144.65** | **139.18** | **6.91** | 189.21 | 89.54 |
+| **FSR `4.1.2` (INT8 ML)** | 111.57 | 106.57 | 8.96 (`+2.05 ms`) | **141.46** | 108.80 |
+
+## 3. DirectStorage `1.4.0` & Async Compute (`RX 6500M`)
+
+| Benchmark | Config | Measured Throughput / FPS | 1% Low FPS | Latency / Notes |
+| :--- | :--- | ---: | ---: | :--- |
+| **DirectStorage `1.4.0` NVMe -> VRAM** | `64 MB`, `12 MB` staging, `4 MB` chunks | **2.17 GB/s** | — | `28.78 ms` transfer |
+| **Serial Compute (`600 draws, 128 ALU, 4096 cs`)** | Direct Queue only | 84.85 FPS | 72.15 FPS | `11.79 ms` avg (`13.86 ms` max) |
+| **Async Compute (`600 draws, 128 ALU, 4096 cs`)** | Dedicated `COMPUTE` Queue | **86.07 FPS** | **76.01 FPS** (`+5.35%`) | `11.62 ms` avg (`13.16 ms` max) |
+
+## 4. Core Baselines & Adaptive DRS (`D3D12MA v3.3.1`, FG OFF)
+
+| Scenario | Resolution / Scale | Avg Rendered FPS | 1% Low FPS | Avg Frame (ms) | Peak Local VRAM (MB) |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| **Heavy Native Baseline (`800 draws, 600 ALU`)** | `1920x1080` (`1.00`) | 22.958 | 22.718 | 43.558 | 34.273 |
+| **Heavy + Adaptive DRS (`target=30 FPS`)** | `1920x1080` -> `0.85` | **30.983** (`+34.96%`) | **27.933** (`+22.96%`) | **32.276** | 34.273 |
+| **VRAM Pressure Guard (`+3000 MB` D3D12MA)** | `1920x1080` -> `0.50` | 132.101 | — | — | **3042.273 / 3444.031** |

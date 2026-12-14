@@ -66,6 +66,11 @@ struct BenchmarkConfig {
     bool adaptive_drs = false;
     bool use_pso_cache = true;
     int32_t adapter_override = -1;
+    std::string compute_mode = "none"; // "none", "serial", "async"
+    uint32_t compute_iterations = 256;
+    uint32_t directstorage_bench_mb = 0;
+    std::string upscaler_mode = "cas"; // "cas", "fsr3", "fsr4"
+    bool frame_gen = false;
     std::string output_json_path;
     std::string output_csv_path;
 };
@@ -94,6 +99,10 @@ struct BenchmarkSummary {
     double peak_process_ram_mb = 0.0;
     bool frame_generation_active = false;
     double avg_displayed_fps = 0.0;
+    double directstorage_gbps = 0.0;
+    double directstorage_ms = 0.0;
+    std::string upscaler_version = "CAS";
+    std::string framegen_version = "none";
 };
 
 } // namespace xbridge

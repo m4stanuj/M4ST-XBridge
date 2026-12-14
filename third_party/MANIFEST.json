@@ -17,32 +17,36 @@
       "name": "DirectX-Graphics-Samples (D3DX12Residency)",
       "repo": "https://github.com/microsoft/DirectX-Graphics-Samples",
       "license": "MIT",
-      "status": "PLANNED_ADOPT",
-      "integration": "Selective header vendor (d3dx12Residency.h) + DirectX-Headers",
-      "notes": "LRU MakeResident/Evict + OS trim notification handling for 4GB VRAM."
+      "status": "ADOPTED",
+      "pinned_tag": "master",
+      "integration": "Selective header vendor (third_party/d3dx12residency/d3dx12Residency.h)",
+      "notes": "Turnkey LRU MakeResident/Evict + OS trim notification reference paired with custom LruResidencyManager."
     },
     {
       "name": "DirectStorage",
       "repo": "https://github.com/microsoft/DirectStorage",
+      "pinned_tag": "1.4.0",
       "license": "MIT (headers/samples) + Microsoft Redistributable Binary License (DLLs)",
-      "status": "PLANNED_ADOPT",
-      "integration": "Microsoft.Direct3D.DirectStorage NuGet extraction",
-      "notes": "Async NVMe-to-VRAM streaming + GDeflate GPU decompression; tune SetStagingBufferSize(8-16MB)."
+      "status": "ADOPTED",
+      "integration": "Microsoft.Direct3D.DirectStorage 1.4.0 NuGet extraction",
+      "notes": "Async NVMe-to-VRAM streaming verified at 2.17 GB/s on RX 6500M with 12 MB staging / 4 MB chunk cap."
     },
     {
       "name": "AMD FidelityFX SDK",
       "repo": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK",
-      "latest_observed_tag": "v2.4.0",
-      "license": "MIT (framework/samples) + AMD Binary Redistributable License (pre-built signed DLLs)",
-      "status": "PLANNED_ADOPT",
-      "notes": "FSR 3.1.6 upscaling + FSR 3.1.6/3.1.7 FG supported on RX 6500M (~230-255MB 1080p VRAM cost); FSR 4.1.2 INT8 upscaling supported on RX 6000; FSR 4.0.2 ML FG NOT supported (RX 9000+ only)."
+      "pinned_tag": "v2.4.0",
+      "pinned_commit": "7539ae8b6568ad29ed78a753404351daf3b5cca7",
+      "license": "MIT (framework/samples) + AMD Binary Redistributable License (signedbin DLLs)",
+      "status": "ADOPTED",
+      "notes": "Verified on RX 6500M: FSR 3.1.6 & 4.1.2 upscaling + FSR 3.1.6 analytical FG (FSR 4.0.2 ML FG excluded on RDNA 2)."
     },
     {
       "name": "PresentMon",
       "repo": "https://github.com/GameTechDev/PresentMon",
+      "pinned_tag": "v2.6.1",
       "license": "MIT",
-      "status": "PLANNED_ADOPT",
-      "notes": "Separates PM_METRIC_APPLICATION_FPS (rendered) vs PM_METRIC_DISPLAYED_FPS (generated) + PM_METRIC_FRAME_TYPE + PM_METRIC_GPU_BUSY."
+      "status": "ADOPTED",
+      "notes": "PresentMon Console v2.6.1 installed via winget; ETW verification separates rendered vs displayed FPS."
     },
     {
       "name": "Xbox-GDK-Samples",

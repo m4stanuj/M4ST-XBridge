@@ -187,7 +187,11 @@ bool write_summary_json(const std::string& path, const BenchmarkSummary& s) {
     out << "    \"local_vram_budget_mb\": " << s.local_vram_budget_mb << ",\n";
     out << "    \"peak_process_ram_mb\": " << s.peak_process_ram_mb << ",\n";
     out << "    \"frame_generation_active\": " << (s.frame_generation_active ? "true" : "false") << ",\n";
-    out << "    \"avg_displayed_fps\": " << s.avg_displayed_fps << "\n";
+    out << "    \"avg_displayed_fps\": " << s.avg_displayed_fps << ",\n";
+    out << "    \"upscaler_version\": \"" << json_escape(s.upscaler_version) << "\",\n";
+    out << "    \"framegen_version\": \"" << json_escape(s.framegen_version) << "\",\n";
+    out << "    \"directstorage_ms\": " << s.directstorage_ms << ",\n";
+    out << "    \"directstorage_gbps\": " << s.directstorage_gbps << "\n";
     out << "  }\n";
     out << "}\n";
     return static_cast<bool>(out);
