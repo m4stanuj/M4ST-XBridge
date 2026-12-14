@@ -30,3 +30,11 @@
 ## EXP-007: FSR `3.1.6` Analytical Frame Generation + PresentMon ETW Verification
 - **Result (`800 draws, 550 ALU, 0.67 scale`):** FG OFF rendered `46.484 FPS` (`46.68 FPS` ETW displayed, `218.465 MB` VRAM); FG ON rendered `40.909 FPS` (`-5.58 FPS` FG compute tax, `453.387 MB` VRAM) while delivering **`81.64 FPS` ETW displayed** (`277/278` displayed frames).
 - **Verdict:** **RETAINED** with mandatory VRAM headroom check (`>= 260 MB` free before enabling FG on 4 GB Navi 24).
+
+## EXP-008: L11 Autonomous Multi-Knob Sweep (`800 draws, 650 ALU`)
+- **Result:** Autotuner evaluated 5 configurations against `20.703 FPS` 1080p baseline, automatically rejected `fsr4_77pct` (`29.252 < 30.0` rendered FPS), and selected `fsr3_67pct_fg`: **`35.942 FPS` rendered** (`34.730 FPS` 1% low), **`71.60 FPS` ETW displayed**, `453.387 MB` VRAM.
+- **Verdict:** **RETAINED** and exported to `profiles/rx6500m_tuned.json`.
+
+## EXP-009: L12 1500-Frame Soak & VRAM Leak Check
+- **Result:** `1500` frames at `44.433 FPS` avg / `42.975 FPS` 1% low (`FSR 3.1.6` + `DRS` + `DirectStorage 32 MB`) exhibited **`0.0 MB` VRAM drift** and `0.307 ms` frame-time drift.
+- **Verdict:** **PASSED.**

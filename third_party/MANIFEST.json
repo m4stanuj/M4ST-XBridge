@@ -56,11 +56,13 @@
       "notes": "Official first-party clean-room API conformance & bring-up test targets (requires licensed GDK/GDKX)."
     },
     {
-      "name": "scarlett-kit",
+      "name": "scarlett-kit (sk_pso & sk_topology)",
       "repo": "https://github.com/tickernelz/scarlett-kit",
-      "license": "MIT (+Apache-2.0 xg_xs)",
-      "status": "NEEDS_DEEPER_INSPECTION",
-      "notes": "Clean-room xbox_side vs pc_side boundary; currently Linux/Wine+vkd3d-proton Make build requiring user GDKX headers."
+      "license": "MIT",
+      "status": "ADOPTED",
+      "pinned_tag": "main",
+      "integration": "Clean-room port of graphics/pc_side/sk_pso.{h,cpp} and graphics/neutral/sk_topology.h into runtime/scarlett_compat/",
+      "notes": "Zero GDKX/Wine deps; translates Xbox PSO subobject streams and RECT/QUAD/LINELOOP topologies to native PC D3D12."
     },
     {
       "name": "OpenEra",

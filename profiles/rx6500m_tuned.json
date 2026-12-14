@@ -1,0 +1,49 @@
+{
+  "profile": "M4ST-RDNA2-RX6500M-AUTOTUNED",
+  "target_device": "MSI Bravo 15",
+  "gpu": "AMD Radeon RX 6500M",
+  "gpu_architecture": "RDNA 2 (Navi 24)",
+  "cpu": "AMD Ryzen 7 5800H",
+  "vram_mb": 4096,
+  "vram_safe_budget_ratio": 0.85,
+  "system_ram_mb": 16384,
+  "backend": "D3D12",
+  "memory": {
+    "adaptive_budget": true,
+    "texture_streaming": true,
+    "async_upload": true,
+    "residency_management": true,
+    "staging_ring_mb": 64
+  },
+  "rendering": {
+    "output_width": 1920,
+    "output_height": 1080,
+    "dynamic_resolution": true,
+    "minimum_render_scale": 0.5,
+    "maximum_render_scale": 1.0,
+    "target_rendered_fps": 30,
+    "target_displayed_fps": 60,
+    "upscaling": "FSR3",
+    "frame_generation": true,
+    "recommended_render_scale": 0.67
+  },
+  "optimization": {
+    "shader_cache": true,
+    "pso_disk_cache": true,
+    "adaptive_quality": true,
+    "automatic_profiling": true,
+    "regression_rollback": true
+  },
+  "hardware_constraints": {
+    "vcn_hardware_encoder": false,
+    "pcie_gen": "PCIe 4.0 x4 (mobile Navi 24 constraint)",
+    "raytracing_cores": 16,
+    "note": "RX 6500M has 4GB GDDR6 on 64-bit bus + 16MB Infinity Cache; aggressive VRAM residency and reduced PCIe staging traffic are critical."
+  },
+  "autotune_evidence": {
+    "baseline_rendered_fps": 20.703,
+    "tuned_rendered_fps": 35.942,
+    "tuned_displayed_fps": 71.6,
+    "peak_local_vram_mb": 453.387
+  }
+}

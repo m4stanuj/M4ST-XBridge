@@ -135,6 +135,9 @@ add_library(xbridge_runtime STATIC
     runtime/capability_probe.hpp
     runtime/gdk_shim.cpp
     runtime/gdk_shim.hpp
+    runtime/scarlett_compat/sk_pso.cpp
+    runtime/scarlett_compat/sk_pso.h
+    runtime/scarlett_compat/sk_topology.h
 )
 target_include_directories(xbridge_runtime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(xbridge_runtime PUBLIC xbridge_profiler d3d12 dxgi dxguid)

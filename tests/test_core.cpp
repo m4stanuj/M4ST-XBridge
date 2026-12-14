@@ -3,6 +3,8 @@
 #include "memory/vram_budget.hpp"
 #include "profiler/telemetry.hpp"
 #include "runtime/gdk_shim.hpp"
+#include "runtime/scarlett_compat/sk_pso.h"
+#include "runtime/scarlett_compat/sk_topology.h"
 
 #include <atomic>
 #include <cmath>
@@ -139,6 +141,54 @@ void test_gdk_shim_task_queue_and_async() {
     close_task_queue(q);
 }
 
+void test_scarlett_pso_and_topology_translation() {
+    // Verify Xbox QUADLIST (19) -> PC TRIANGLELIST (4) + index draw planner
+    const sk_topology_map m = sk_topology_map_xs(SK_XS_TOPOLOGY_QUADLIST);
+    XB_CHECK(m.pc_topology == SK_PC_TOPOLOGY_TRIANGLELIST);
+    XB_CHECK(m.kind == SK_TOPOLOGY_QUAD_LIST);
+
+    sk_topology_draw draws[SK_TOPOLOGY_MAX_DRAWS]{};
+    const int n = sk_topology_plan_draws(m.kind, 8, draws, SK_TOPOLOGY_MAX_DRAWS);
+    XB_CHECK(n == 1);
+    XB_CHECK(draws[0].index_count == 12); // 2 quads * 6 indices
+
+    // Verify Xbox PSO subobject stream translation (AS=23 -> 24, MS=24 -> 25, CACHED_PSO=19 dropped, VS/PS replaced)
+    uint8_t console_stream[128]{};
+    uint32_t off = 0;
+    auto push_subobj = [&](uint32_t type, uint32_t payload_at, uint32_t payload_bytes, uint64_t val0, uint64_t val1) {
+        std::memcpy(console_stream + off, &type, 4);
+        if (payload_bytes >= 8) std::memcpy(console_stream + off + payload_at, &val0, 8);
+        if (payload_bytes >= 16) std::memcpy(console_stream + off + payload_at + 8, &val1, 8);
+        off = (off + payload_at + payload_bytes + 7u) & ~7u;
+    };
+
+    const uint8_t fake_vs[16] = { 1, 2, 3, 4 };
+    const uint8_t fake_ps[16] = { 5, 6, 7, 8 };
+    int fake_rs = 42;
+    push_subobj(0, 8, 8, 0x1111, 0);               // Root signature
+    push_subobj(1, 8, 16, 0x2222, 64);             // VS
+    push_subobj(2, 8, 16, 0x3333, 64);             // PS
+    push_subobj(19, 8, 16, 0x4444, 128);           // CACHED_PSO (should be dropped)
+    push_subobj(23, 8, 16, 0, 0);                  // Empty AS (should renumber 23 -> 24)
+
+    sk_pso_resolvers res{};
+    res.root_signature = &fake_rs;
+    res.vs = fake_vs;
+    res.vs_bytes = sizeof(fake_vs);
+    res.ps = fake_ps;
+    res.ps_bytes = sizeof(fake_ps);
+
+    uint8_t pc_stream[SK_PSO_OUT_CAPACITY]{};
+    size_t out_len = 0;
+    sk_pso_report report{};
+    XB_CHECK(sk_pso_translate(console_stream, off, &res, pc_stream, sizeof(pc_stream), &out_len, &report));
+    XB_CHECK(report.complete == 1);
+    XB_CHECK(report.replaced == 3);
+    XB_CHECK(report.dropped == 1);
+    XB_CHECK(report.renumbered == 1);
+    XB_CHECK(report.blocked == 0);
+}
+
 } // namespace
 
 int main() {
@@ -147,6 +197,7 @@ int main() {
     test_adaptive_drs_convergence();
     test_lru_residency_manager();
     test_gdk_shim_task_queue_and_async();
+    test_scarlett_pso_and_topology_translation();
     std::cout << "All M4ST-XBridge core unit tests passed.\n";
     return 0;
 }

@@ -37,3 +37,12 @@
 | **Heavy Native Baseline (`800 draws, 600 ALU`)** | `1920x1080` (`1.00`) | 22.958 | 22.718 | 43.558 | 34.273 |
 | **Heavy + Adaptive DRS (`target=30 FPS`)** | `1920x1080` -> `0.85` | **30.983** (`+34.96%`) | **27.933** (`+22.96%`) | **32.276** | 34.273 |
 | **VRAM Pressure Guard (`+3000 MB` D3D12MA)** | `1920x1080` -> `0.50` | 132.101 | — | — | **3042.273 / 3444.031** |
+
+## 5. L11 Autotuner & L12 1500-Frame Stability Soak + RGA `gfx1034` ISA (`2026-12-14`)
+- **L11 Multi-Knob Winner (`800 draws, 650 ALU`, [rx6500m_tuned.json](profiles/rx6500m_tuned.json)):**
+  - Baseline `1080p`: `20.703 FPS` rendered (`20.404 FPS` 1% low) -> Selected `fsr3_67pct_fg`: **`35.942 FPS` rendered** (`34.730 FPS` 1% low), **`71.60 FPS` PresentMon ETW displayed**, `453.387 MB` VRAM. (`fsr4_77pct` rejected at `29.252 FPS < 30.0`.)
+- **L12 1500-Frame Soak (`FSR 3.1.6 + Adaptive DRS + DirectStorage 32 MB`, `800 draws, 256 ALU`):**
+  - `1500` frames: `44.433 FPS` avg, `42.975 FPS` 1% low, `23.097 ms` p99, `221.215 MB` peak VRAM, **`0.0 MB` VRAM drift**, `0.307 ms` frame-time drift.
+- **RGA `2.15` `gfx1034` (RX 6500M) Shader Stats:**
+  - `async_compute.hlsl`: `8 SGPRs`, `11 VGPRs`, `0 spills`, `620 B` ISA.
+  - `stress_scene.hlsl` (`VS` / `PS`): `28 SGPRs / 14 VGPRs` (`968 B`) and `4 SGPRs / 28 VGPRs` (`808 B`), `0 spills`.

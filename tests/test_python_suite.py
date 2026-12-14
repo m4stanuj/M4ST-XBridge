@@ -5,8 +5,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from agents.autotuner import score_candidate
 from agents.benchmark_runner import compare_against_baseline
 from agents.presentmon_capture import parse_presentmon_csv
+from agents.soak_test import analyze_soak
 from security.audit_deps import audit_manifest
 
 
@@ -73,6 +75,50 @@ class XBridgePythonTests(unittest.TestCase):
         self.assertEqual(res["dropped_or_non_displayed"], 1)
         self.assertEqual(res["etw_presented_fps"], 80.0)
         self.assertEqual(res["etw_displayed_fps"], 64.0)
+
+    def test_autotuner_scoring_and_vram_guard(self) -> None:
+        ok, score_ok, _ = score_candidate(
+            {"peak_local_vram_mb": 450.0, "avg_rendered_fps": 36.0, "one_percent_low_fps": 34.0},
+            scale=0.67, vram_budget_mb=3444.0, displayed_fps=71.6,
+        )
+        self.assertTrue(ok)
+        self.assertGreater(score_ok, 1000.0)
+
+        bad_vram, score_bad, reason = score_candidate(
+            {"peak_local_vram_mb": 3100.0, "avg_rendered_fps": 60.0, "one_percent_low_fps": 55.0},
+            scale=0.67, vram_budget_mb=3444.0, displayed_fps=60.0,
+        )
+        self.assertFalse(bad_vram)
+        self.assertLess(score_bad, 0.0)
+        self.assertIn("VRAM", reason)
+
+    def test_soak_leak_detector(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p_csv = Path(tmp) / "soak.csv"
+            p_json = Path(tmp) / "soak.json"
+            p_csv.write_text(
+                "frame_index,frame_ms,cpu_record_ms,gpu_wait_ms,render_scale,draw_calls,local_vram_mb\n"
+                "0,20.0,1.0,0.5,0.67,800,200.0\n"
+                "1,20.1,1.0,0.5,0.67,800,200.0\n"
+                "2,20.2,1.0,0.5,0.67,800,200.0\n"
+                "3,20.1,1.0,0.5,0.67,800,200.0\n",
+                encoding="utf-8",
+            )
+            p_json.write_text(
+                json.dumps({
+                    "metrics": {
+                        "avg_rendered_fps": 49.75,
+                        "one_percent_low_fps": 49.5,
+                        "p99_frame_ms": 20.2,
+                        "max_frame_ms": 20.2,
+                        "peak_local_vram_mb": 200.0,
+                    }
+                }),
+                encoding="utf-8",
+            )
+            rep = analyze_soak(p_csv, p_json)
+        self.assertFalse(rep["vram_leak_detected"])
+        self.assertEqual(rep["vram_drift_mb"], 0.0)
 
 
 if __name__ == "__main__":
