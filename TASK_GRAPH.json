@@ -1,0 +1,17 @@
+{
+  "project": "M4ST-XBridge",
+  "updated": "2026-12-14",
+  "nodes": [
+    { "id": "L0_env", "title": "Inspect local toolchain and RX 6500M", "status": "done", "deps": [] },
+    { "id": "L1_audit", "title": "Audit 16 upstream repos for license and provenance", "status": "done", "deps": [] },
+    { "id": "L2_dx12_app", "title": "Build C++20 DX12 multi-pass engine and swapchain", "status": "done", "deps": ["L0_env"] },
+    { "id": "L3_telemetry", "title": "Implement QPC 1% low, VRAM/RAM telemetry, JSON/CSV", "status": "done", "deps": ["L2_dx12_app"] },
+    { "id": "L4_d3d12ma", "title": "Integrate D3D12MemoryAllocator v3.3.1 TLSF sub-allocator", "status": "in_progress", "deps": ["L1_audit", "L2_dx12_app"] },
+    { "id": "L4_residency", "title": "Integrate D3DX12Residency LRU paging and OS trim callback", "status": "pending", "deps": ["L4_d3d12ma"] },
+    { "id": "L5_directstorage", "title": "Integrate Microsoft.Direct3D.DirectStorage NuGet async streaming", "status": "pending", "deps": ["L4_d3d12ma"] },
+    { "id": "L6_shader_rga", "title": "Add RGA offline gfx1034 ISA analysis and shader cache benchmark", "status": "pending", "deps": ["L2_dx12_app"] },
+    { "id": "L8_fsr31", "title": "Integrate AMD FidelityFX SDK v2.4.0 FSR 3.1.6 upscaling", "status": "pending", "deps": ["L4_d3d12ma", "L2_dx12_app"] },
+    { "id": "L9_fg_presentmon", "title": "Integrate FSR 3.1.6 FG + PresentMon rendered vs displayed FPS", "status": "pending", "deps": ["L8_fsr31"] },
+    { "id": "L7_compat_samples", "title": "Evaluate clean-room GDK runtime shim against Xbox-GDK-Samples", "status": "pending", "deps": ["L1_audit", "L4_residency"] }
+  ]
+}

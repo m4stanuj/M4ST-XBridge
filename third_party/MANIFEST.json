@@ -1,0 +1,125 @@
+{
+  "schema_version": "1.0",
+  "project_license": "MIT",
+  "last_audited": "2026-12-14",
+  "dependencies": [
+    {
+      "name": "D3D12MemoryAllocator",
+      "repo": "https://github.com/GPUOpen-LibrariesAndSDKs/D3D12MemoryAllocator",
+      "pinned_tag": "v3.3.1",
+      "pinned_commit": "effc7adce42a12b4fec956826baaff19d7e26b19",
+      "license": "MIT",
+      "status": "ADOPTED",
+      "integration": "CMake FetchContent (D3D12MemoryAllocator)",
+      "notes": "Core TLSF VRAM sub-allocator, custom pools, DXGI budget tracking."
+    },
+    {
+      "name": "DirectX-Graphics-Samples (D3DX12Residency)",
+      "repo": "https://github.com/microsoft/DirectX-Graphics-Samples",
+      "license": "MIT",
+      "status": "PLANNED_ADOPT",
+      "integration": "Selective header vendor (d3dx12Residency.h) + DirectX-Headers",
+      "notes": "LRU MakeResident/Evict + OS trim notification handling for 4GB VRAM."
+    },
+    {
+      "name": "DirectStorage",
+      "repo": "https://github.com/microsoft/DirectStorage",
+      "license": "MIT (headers/samples) + Microsoft Redistributable Binary License (DLLs)",
+      "status": "PLANNED_ADOPT",
+      "integration": "Microsoft.Direct3D.DirectStorage NuGet extraction",
+      "notes": "Async NVMe-to-VRAM streaming + GDeflate GPU decompression; tune SetStagingBufferSize(8-16MB)."
+    },
+    {
+      "name": "AMD FidelityFX SDK",
+      "repo": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK",
+      "latest_observed_tag": "v2.4.0",
+      "license": "MIT (framework/samples) + AMD Binary Redistributable License (pre-built signed DLLs)",
+      "status": "PLANNED_ADOPT",
+      "notes": "FSR 3.1.6 upscaling + FSR 3.1.6/3.1.7 FG supported on RX 6500M (~230-255MB 1080p VRAM cost); FSR 4.1.2 INT8 upscaling supported on RX 6000; FSR 4.0.2 ML FG NOT supported (RX 9000+ only)."
+    },
+    {
+      "name": "PresentMon",
+      "repo": "https://github.com/GameTechDev/PresentMon",
+      "license": "MIT",
+      "status": "PLANNED_ADOPT",
+      "notes": "Separates PM_METRIC_APPLICATION_FPS (rendered) vs PM_METRIC_DISPLAYED_FPS (generated) + PM_METRIC_FRAME_TYPE + PM_METRIC_GPU_BUSY."
+    },
+    {
+      "name": "Xbox-GDK-Samples",
+      "repo": "https://github.com/microsoft/Xbox-GDK-Samples",
+      "license": "MIT",
+      "status": "ADOPT_TEST_TARGET",
+      "notes": "Official first-party clean-room API conformance & bring-up test targets (requires licensed GDK/GDKX)."
+    },
+    {
+      "name": "scarlett-kit",
+      "repo": "https://github.com/tickernelz/scarlett-kit",
+      "license": "MIT (+Apache-2.0 xg_xs)",
+      "status": "NEEDS_DEEPER_INSPECTION",
+      "notes": "Clean-room xbox_side vs pc_side boundary; currently Linux/Wine+vkd3d-proton Make build requiring user GDKX headers."
+    },
+    {
+      "name": "OpenEra",
+      "repo": "https://github.com/PlutonusDev/OpenEra",
+      "license": "GPL-3.0",
+      "status": "REFERENCE_ONLY",
+      "notes": "Clean-room policy & recording-stand-in methodology; GPL-3.0 precludes direct MIT code inclusion."
+    },
+    {
+      "name": "XValkyrie",
+      "repo": "https://github.com/sammwyy/xvalkyrie",
+      "license": "GPL-3.0",
+      "status": "REFERENCE_ONLY",
+      "notes": "GPL-3.0 precludes direct MIT code inclusion."
+    },
+    {
+      "name": "OpenScarlett (OpenCommunityEdition)",
+      "repo": "https://github.com/OpenCommunityEdition/OpenScarlett",
+      "license": "AGPL-3.0-or-later (DLLs) / MIT (tools)",
+      "status": "REFERENCE_ONLY",
+      "notes": "AGPL-3.0 + GDKX build dependency + disassembly provenance in docs/provenance.md."
+    },
+    {
+      "name": "OptiScaler",
+      "repo": "https://github.com/optiscaler/OptiScaler",
+      "license": "GPL-3.0",
+      "status": "REFERENCE_ONLY",
+      "notes": "GPL-3.0 proxy injector; anti-cheat unsafe for multiplayer."
+    },
+    {
+      "name": "vkd3d-proton",
+      "repo": "https://github.com/HansKristian-Work/vkd3d-proton",
+      "license": "LGPL-2.1-or-later",
+      "status": "REJECTED_FOR_CORE",
+      "notes": "Linux/Wine/RADV target; native D3D12 on Windows 11 avoids Vulkan translation overhead."
+    },
+    {
+      "name": "SamplerFeedbackStreaming",
+      "repo": "https://github.com/GameTechDev/SamplerFeedbackStreaming",
+      "license": "MIT",
+      "status": "REFERENCE_ONLY",
+      "notes": "Archived/discontinued; non-Intel UpdateTileMappings heap fragmentation issue."
+    },
+    {
+      "name": "ScarlettX",
+      "repo": "https://github.com/Freminet/ScarlettX",
+      "license": "UNLICENSED",
+      "status": "REJECTED",
+      "notes": "No LICENSE file (All Rights Reserved); stalled."
+    },
+    {
+      "name": "XCL",
+      "repo": "https://github.com/xcl-dev/xcl",
+      "license": "GPL-3.0-or-later",
+      "status": "REJECTED",
+      "notes": "DMCA-blocked (HTTP 451) + tainted provenance."
+    },
+    {
+      "name": "OpenScarlett (californiaAlmonds)",
+      "repo": "https://github.com/californiaAlmonds/OpenScarlett",
+      "license": "MIT",
+      "status": "REJECTED",
+      "notes": "DMCA-blocked (HTTP 451) + tainted provenance."
+    }
+  ]
+}
