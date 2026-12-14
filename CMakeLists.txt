@@ -135,6 +135,8 @@ add_library(xbridge_runtime STATIC
     runtime/capability_probe.hpp
     runtime/gdk_shim.cpp
     runtime/gdk_shim.hpp
+    runtime/rdna_profiles.cpp
+    runtime/rdna_profiles.hpp
     runtime/scarlett_compat/sk_pso.cpp
     runtime/scarlett_compat/sk_pso.h
     runtime/scarlett_compat/sk_topology.h

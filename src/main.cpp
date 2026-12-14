@@ -1,11 +1,16 @@
 #include "renderer/dx12_context.hpp"
 #include "runtime/capability_probe.hpp"
+#include "runtime/rdna_profiles.hpp"
+#include "runtime/scarlett_compat/sk_pso.h"
+#include "runtime/scarlett_compat/sk_topology.h"
+#include "shader/shader_cache.hpp"
 #ifdef XBRIDGE_HAS_FFX
 #include "upscaling/ffx_bridge.hpp"
 #endif
 #include "xbridge/types.hpp"
 
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
@@ -16,7 +21,8 @@ namespace {
 void print_usage() {
     std::cout << "M4ST XBridge Benchmark & Telemetry Engine\n"
               << "Usage: xbridge_bench [options]\n"
-              << "  --probe                 Enumerate GPUs and D3D12 feature tiers only\n"
+              << "  --probe                 Enumerate GPUs, D3D12 feature tiers, and L15 RDNA profiles\n"
+              << "  --verify-xbox-pso       Translate an Xbox PSO stream and compile it on GPU via ID3D12Device2\n"
               << "  --width <px>            Output width (default: 1920)\n"
               << "  --height <px>           Output height (default: 1080)\n"
               << "  --scale <0.25..1.0>     Initial internal render scale (default: 1.0)\n"
@@ -41,7 +47,7 @@ void print_usage() {
 
 void print_probe(const std::string& exe_dir) {
     const auto adapters = xbridge::runtime::enumerate_adapters(true);
-    std::cout << "=== DXGI 1.6 Hardware Adapters ===\n";
+    std::cout << "=== DXGI 1.6 Hardware Adapters & L15 RDNA Profiles ===\n";
     for (const auto& a : adapters) {
         std::cout << "[" << a.index << "] " << a.description
                   << " | Vendor=0x" << std::hex << a.vendor_id
@@ -50,6 +56,25 @@ void print_probe(const std::string& exe_dir) {
                   << " | Shared=" << (a.shared_system_bytes / (1024ULL * 1024ULL)) << " MB"
                   << " | Discrete=" << (a.is_discrete ? "yes" : "no")
                   << " | Software=" << (a.is_software ? "yes" : "no") << "\n";
+        if (!a.is_software) {
+            Microsoft::WRL::ComPtr<IDXGIFactory6> f;
+            Microsoft::WRL::ComPtr<IDXGIAdapter4> ad;
+            xbridge::AdapterInfo info{};
+            if (xbridge::runtime::select_best_adapter(static_cast<int32_t>(a.index), f, ad, info)) {
+                Microsoft::WRL::ComPtr<ID3D12Device> dev;
+                if (SUCCEEDED(D3D12CreateDevice(ad.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&dev)))) {
+                    const auto fs = xbridge::runtime::query_d3d12_features(f.Get(), dev.Get());
+                    const auto prof = xbridge::runtime::classify_adapter_profile(info, fs);
+                    std::cout << "    -> AutoProfile: " << prof.tier_name
+                              << " | SafeVRAM=" << static_cast<int>(prof.safe_vram_ratio * 100) << "%"
+                              << " | DSStaging=" << prof.directstorage_staging_mb << "MB"
+                              << " | Upscaler=" << prof.recommended_upscaler
+                              << " | FG=" << (prof.analytical_fg_supported ? "Analytical" : "None")
+                              << (prof.ml_fg_supported ? "+ML" : "")
+                              << " | AsyncCompute=" << (prof.async_compute_recommended ? "yes" : "no") << "\n";
+                }
+            }
+        }
     }
 
     Microsoft::WRL::ComPtr<IDXGIFactory6> factory;
@@ -103,10 +128,111 @@ void print_probe(const std::string& exe_dir) {
 #endif
 }
 
+int verify_xbox_pso_on_gpu(const std::string& shader_dir, int32_t adapter_override) {
+    Microsoft::WRL::ComPtr<IDXGIFactory6> factory;
+    Microsoft::WRL::ComPtr<IDXGIAdapter4> adapter;
+    xbridge::AdapterInfo info{};
+    if (!xbridge::runtime::select_best_adapter(adapter_override, factory, adapter, info)) {
+        std::cerr << "No D3D12 adapter available.\n";
+        return 1;
+    }
+    Microsoft::WRL::ComPtr<ID3D12Device2> device2;
+    if (FAILED(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device2)))) {
+        std::cerr << "ID3D12Device2 creation failed.\n";
+        return 1;
+    }
+
+    xbridge::shader::ShaderBlob vs, ps;
+    const std::filesystem::path sdir(shader_dir);
+    if (!xbridge::shader::load_cso_file((sdir / "stress_scene.vs.cso").string(), vs) ||
+        !xbridge::shader::load_cso_file((sdir / "stress_scene.ps.cso").string(), ps)) {
+        std::cerr << "Failed to load .cso shaders from " << shader_dir << "\n";
+        return 1;
+    }
+
+    D3D12_ROOT_PARAMETER param{};
+    param.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+    param.Constants.ShaderRegister = 0;
+    param.Constants.Num32BitValues = 8;
+    D3D12_ROOT_SIGNATURE_DESC rs_desc{};
+    rs_desc.NumParameters = 1;
+    rs_desc.pParameters = &param;
+    Microsoft::WRL::ComPtr<ID3DBlob> sig, err;
+    Microsoft::WRL::ComPtr<ID3D12RootSignature> root_sig;
+    if (FAILED(D3D12SerializeRootSignature(&rs_desc, D3D_ROOT_SIGNATURE_VERSION_1, &sig, &err)) ||
+        FAILED(device2->CreateRootSignature(0, sig->GetBufferPointer(), sig->GetBufferSize(), IID_PPV_ARGS(&root_sig)))) {
+        std::cerr << "Root signature creation failed.\n";
+        return 1;
+    }
+
+    // Build an Xbox-shaped PSO stream: root_sig(0), VS(1), PS(2), PRIMITIVE_TOPOLOGY(14=QUAD), RTV_FORMATS(15), CACHED_PSO(19), AS(23=empty).
+    uint8_t console_stream[256]{};
+    uint32_t off = 0;
+    auto append_subobj = [&](uint32_t type, uint32_t payload_at, uint32_t payload_bytes, const void* payload) {
+        std::memcpy(console_stream + off, &type, 4);
+        if (payload && payload_bytes > 0) {
+            std::memcpy(console_stream + off + payload_at, payload, payload_bytes);
+        }
+        off = (off + payload_at + payload_bytes + 7u) & ~7u;
+    };
+
+    const uint64_t dummy_ptr[2] = { 0xDEADBEEF1111ULL, 64ULL };
+    const uint64_t empty_ptr[2] = { 0, 0 };
+    const uint32_t xs_quad_topology = SK_XS_TOPOLOGY_TYPE_QUAD;
+    D3D12_RT_FORMAT_ARRAY rtvs{};
+    rtvs.NumRenderTargets = 1;
+    rtvs.RTFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+
+    append_subobj(0, 8, 8, dummy_ptr);
+    append_subobj(1, 8, 16, dummy_ptr);
+    append_subobj(2, 8, 16, dummy_ptr);
+    append_subobj(14, 4, 4, &xs_quad_topology);
+    append_subobj(15, 4, 36, &rtvs);
+    append_subobj(19, 8, 16, dummy_ptr);
+    append_subobj(23, 8, 16, empty_ptr);
+
+    sk_pso_resolvers res{};
+    res.root_signature = root_sig.Get();
+    res.vs = vs.bytecode.data();
+    res.vs_bytes = static_cast<uint32_t>(vs.bytecode.size());
+    res.ps = ps.bytecode.data();
+    res.ps_bytes = static_cast<uint32_t>(ps.bytecode.size());
+
+    alignas(8) uint8_t pc_stream[SK_PSO_OUT_CAPACITY]{};
+    size_t out_len = 0;
+    sk_pso_report rep{};
+    if (!sk_pso_translate(console_stream, off, &res, pc_stream, sizeof(pc_stream), &out_len, &rep)) {
+        std::cerr << "sk_pso_translate failed: " << rep.first_block << "\n";
+        return 1;
+    }
+
+    D3D12_PIPELINE_STATE_STREAM_DESC stream_desc{};
+    stream_desc.pPipelineStateSubobjectStream = pc_stream;
+    stream_desc.SizeInBytes = out_len;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> pso;
+    const HRESULT hr = device2->CreatePipelineState(&stream_desc, IID_PPV_ARGS(&pso));
+    if (FAILED(hr)) {
+        std::cerr << "ID3D12Device2::CreatePipelineState failed: 0x" << std::hex << static_cast<uint32_t>(hr) << "\n";
+        return 1;
+    }
+
+    std::cout << "=== Xbox-to-PC PSO Hardware Verification ===\n"
+              << "GPU:        " << info.description << "\n"
+              << "In/Out:     " << rep.in_bytes << " B -> " << rep.out_bytes << " B\n"
+              << "Actions:    replaced=" << rep.replaced
+              << " kept=" << rep.kept
+              << " renumbered=" << rep.renumbered
+              << " dropped=" << rep.dropped
+              << " blocked=" << rep.blocked << "\n"
+              << "PSO Status: ID3D12Device2::CreatePipelineState SUCCEEDED on hardware\n";
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     bool probe_only = false;
+    bool verify_xbox_pso = false;
     xbridge::BenchmarkConfig cfg{};
 
     std::string shader_dir = (std::filesystem::path(argv[0]).parent_path() / "shaders").string();
@@ -126,6 +252,8 @@ int main(int argc, char** argv) {
             return 0;
         } else if (arg == "--probe") {
             probe_only = true;
+        } else if (arg == "--verify-xbox-pso") {
+            verify_xbox_pso = true;
         } else if (arg == "--width") {
             cfg.output_width = static_cast<uint32_t>(std::stoul(next_val("--width")));
         } else if (arg == "--height") {
@@ -176,6 +304,9 @@ int main(int argc, char** argv) {
     if (probe_only) {
         print_probe(std::filesystem::path(argv[0]).parent_path().string());
         return 0;
+    }
+    if (verify_xbox_pso) {
+        return verify_xbox_pso_on_gpu(shader_dir, cfg.adapter_override);
     }
 
     xbridge::renderer::Dx12BenchmarkRunner runner;

@@ -46,3 +46,9 @@
 - **RGA `2.15` `gfx1034` (RX 6500M) Shader Stats:**
   - `async_compute.hlsl`: `8 SGPRs`, `11 VGPRs`, `0 spills`, `620 B` ISA.
   - `stress_scene.hlsl` (`VS` / `PS`): `28 SGPRs / 14 VGPRs` (`968 B`) and `4 SGPRs / 28 VGPRs` (`808 B`), `0 spills`.
+
+## 6. L15 Cross-Adapter & Live Hardware Xbox-PSO Verification (`2026-12-14`)
+- **Live Hardware Xbox-to-PC PSO Compile (`--verify-xbox-pso` on RX 6500M):** `160 B -> 136 B` (`replaced=4, kept=1, renumbered=1, dropped=1, blocked=0`), `ID3D12Device2::CreatePipelineState` **SUCCEEDED**.
+- **Cross-Adapter Comparison (`1920x1080`, `1.00` scale, `600 draws, 128 ALU`, CAS):**
+  - `[0] AMD Radeon RX 6500M` (`AMD_RDNA2_LowVRAM_4GB`): **`102.54 FPS`** (`9.75 ms` avg, `96.13 FPS` 1% low, `34.27 MB` VRAM) — **`3.04x` faster** than APU iGPU.
+  - `[1] AMD Radeon(TM) Graphics` (`AMD_APU_SharedVRAM`, Cezanne): **`33.74 FPS`** (`29.64 ms` avg, `32.17 FPS` 1% low, `53.32 MB` / `7698.01 MB` shared budget).

@@ -2,7 +2,9 @@
 #include "memory/residency_manager.hpp"
 #include "memory/vram_budget.hpp"
 #include "profiler/telemetry.hpp"
+#include "runtime/capability_probe.hpp"
 #include "runtime/gdk_shim.hpp"
+#include "runtime/rdna_profiles.hpp"
 #include "runtime/scarlett_compat/sk_pso.h"
 #include "runtime/scarlett_compat/sk_topology.h"
 
@@ -189,6 +191,48 @@ void test_scarlett_pso_and_topology_translation() {
     XB_CHECK(report.blocked == 0);
 }
 
+void test_universal_rdna_profile_classifier() {
+    using namespace xbridge::runtime;
+    xbridge::AdapterInfo rx6500m{};
+    rx6500m.vendor_id = 0x1002;
+    rx6500m.device_id = 0x743f;
+    rx6500m.is_amd = true;
+    rx6500m.is_discrete = true;
+    rx6500m.dedicated_vram_bytes = 4051ULL * 1024ULL * 1024ULL;
+    xbridge::FeatureSupport fs_rdna2{};
+    fs_rdna2.raytracing_tier = 11;
+    fs_rdna2.mesh_shader_tier = 10;
+
+    const auto p6500 = classify_adapter_profile(rx6500m, fs_rdna2);
+    XB_CHECK(p6500.tier == HardwareTier::AmdRdna2LowVram);
+    XB_CHECK(p6500.directstorage_staging_mb == 12);
+    XB_CHECK(!p6500.ml_fg_supported);
+    XB_CHECK(p6500.analytical_fg_supported);
+
+    xbridge::AdapterInfo apu{};
+    apu.vendor_id = 0x1002;
+    apu.device_id = 0x1638;
+    apu.is_amd = true;
+    apu.is_discrete = false;
+    apu.dedicated_vram_bytes = 496ULL * 1024ULL * 1024ULL;
+    xbridge::FeatureSupport fs_apu{};
+    fs_apu.uma = true;
+    const auto papu = classify_adapter_profile(apu, fs_apu);
+    XB_CHECK(papu.tier == HardwareTier::AmdApuSharedVram);
+    XB_CHECK(papu.directstorage_staging_mb == 8);
+    XB_CHECK(!papu.async_compute_recommended);
+
+    xbridge::AdapterInfo rdna4{};
+    rdna4.vendor_id = 0x1002;
+    rdna4.device_id = 0x7550;
+    rdna4.is_amd = true;
+    rdna4.is_discrete = true;
+    rdna4.dedicated_vram_bytes = 16384ULL * 1024ULL * 1024ULL;
+    const auto prdna4 = classify_adapter_profile(rdna4, fs_rdna2);
+    XB_CHECK(prdna4.tier == HardwareTier::AmdRdna4);
+    XB_CHECK(prdna4.ml_fg_supported);
+}
+
 } // namespace
 
 int main() {
@@ -198,6 +242,7 @@ int main() {
     test_lru_residency_manager();
     test_gdk_shim_task_queue_and_async();
     test_scarlett_pso_and_topology_translation();
+    test_universal_rdna_profile_classifier();
     std::cout << "All M4ST-XBridge core unit tests passed.\n";
     return 0;
 }

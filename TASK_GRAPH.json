@@ -17,6 +17,6 @@
     { "id": "L12_soak", "title": "1500-frame stability, frame-time variance & VRAM leak soak", "status": "done", "deps": ["L11_autotune"] },
     { "id": "L13_compare", "title": "Head-to-head runtime comparison report", "status": "done", "deps": ["L11_autotune"] },
     { "id": "L14_release", "title": "Tuned RX 6500M profile & portable release bundle", "status": "done", "deps": ["L12_soak", "L13_compare"] },
-    { "id": "L15_universal_rdna", "title": "Universal AMD RDNA1-RDNA4 profile generalization", "status": "pending", "deps": ["L14_release"] }
+    { "id": "L15_universal_rdna", "title": "Universal AMD RDNA1-RDNA4 profile generalization & cross-GPU proof", "status": "done", "deps": ["L14_release"] }
   ]
 }

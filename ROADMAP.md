@@ -22,4 +22,4 @@
 - [x] **L12 — Long-duration stability testing:** 1500-frame soak (`agents/soak_test.py`) verified `0.0 MB` VRAM drift and `0.307 ms` frame-time drift (`44.433 FPS` avg / `42.975 FPS` 1% low).
 - [x] **L13 — Performance comparison with existing runtimes:** Reproducible head-to-head matrix published in `docs/COMPARISON.md` (`Native 1080p` vs `CAS` vs `FSR 3.1.6` vs `FSR 4.1.2` vs `FSR 3.1.6 + FG`).
 - [x] **L14 — RX 6500M optimized release:** `profiles/rx6500m_tuned.json` and portable release bundler (`scripts/package.ps1` -> `dist/M4ST-XBridge-win64-rx6500m/`).
-- [ ] **L15 — Universal AMD RDNA compatibility research:** Generalize profiles across RDNA 1/2/3/4 GPUs (`gfx1030`–`gfx1201`).
+- [x] **L15 — Universal AMD RDNA compatibility research:** Implemented `rdna_profiles` classifier (`profiles/rdna_universal.json`) across `APU` / `RDNA 1–4`, verified cross-adapter (`RX 6500M` `102.54 FPS` vs `Cezanne iGPU` `33.74 FPS`) and live GPU `sk_pso_translate` (`ID3D12Device2::CreatePipelineState` succeeded).

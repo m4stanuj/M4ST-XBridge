@@ -1,6 +1,6 @@
 # PROGRESS TRACKER
 
-**Current Milestone:** `L0`–`L14` Complete & Empirically Verified on RX 6500M (`L15` Universal RDNA Next)  
+**Current Milestone:** `L0`–`L15` Complete & Empirically Verified on MSI Bravo 15 (RX 6500M + Cezanne iGPU)  
 **Repository:** `C:\Users\m4st\.gemini\antigravity\scratch\M4ST-XBridge`  
 **Last Verified Build & Tests:** `2026-12-14`
 
@@ -21,4 +21,4 @@
 | L12 — Stability & VRAM leak soak | **DONE** | `soak_test.py` (`1500` frames): `44.433 FPS` avg, `42.975 FPS` 1% low, `0.0 MB` VRAM drift |
 | L13 — Runtime comparison report | **DONE** | `docs/COMPARISON.md` head-to-head matrix on RX 6500M |
 | L14 — RX 6500M optimized release | **DONE** | `profiles/rx6500m_tuned.json` + `scripts/package.ps1` release bundle |
-| L15 — Universal AMD RDNA compatibility | **PENDING** | Multi-GPU profile generalization beyond RX 6500M |
+| L15 — Universal AMD RDNA compatibility | **DONE** | `rdna_profiles` (`rdna_universal.json`), live Xbox PSO GPU compile (`S_OK`), cross-adapter (`102.54` vs `33.74 FPS`) |

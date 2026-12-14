@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0",
+  "description": "L15 Universal AMD RDNA hardware tier matrix for M4ST-XBridge",
+  "tiers": {
+    "AMD_APU_SharedVRAM": {
+      "safe_vram_ratio": 0.75,
+      "directstorage_staging_mb": 8,
+      "recommended_upscaler": "FSR_3_1_6",
+      "analytical_fg_supported": true,
+      "ml_fg_supported": false,
+      "async_compute_recommended": false,
+      "min_render_scale": 0.50
+    },
+    "AMD_RDNA1": {
+      "safe_vram_ratio": 0.85,
+      "directstorage_staging_mb": 12,
+      "recommended_upscaler": "FSR_3_1_6",
+      "analytical_fg_supported": true,
+      "ml_fg_supported": false,
+      "async_compute_recommended": true,
+      "min_render_scale": 0.50
+    },
+    "AMD_RDNA2_LowVRAM_4GB": {
+      "safe_vram_ratio": 0.85,
+      "directstorage_staging_mb": 12,
+      "recommended_upscaler": "FSR_3_1_6",
+      "analytical_fg_supported": true,
+      "ml_fg_supported": false,
+      "async_compute_recommended": true,
+      "min_render_scale": 0.50
+    },
+    "AMD_RDNA2_HighVRAM": {
+      "safe_vram_ratio": 0.90,
+      "directstorage_staging_mb": 32,
+      "recommended_upscaler": "FSR_3_1_6",
+      "analytical_fg_supported": true,
+      "ml_fg_supported": false,
+      "async_compute_recommended": true,
+      "min_render_scale": 0.59
+    },
+    "AMD_RDNA3": {
+      "safe_vram_ratio": 0.88,
+      "directstorage_staging_mb": 32,
+      "recommended_upscaler": "FSR_3_1_6",
+      "analytical_fg_supported": true,
+      "ml_fg_supported": false,
+      "async_compute_recommended": true,
+      "min_render_scale": 0.50
+    },
+    "AMD_RDNA4": {
+      "safe_vram_ratio": 0.90,
+      "directstorage_staging_mb": 32,
+      "recommended_upscaler": "FSR_4_1_2",
+      "analytical_fg_supported": true,
+      "ml_fg_supported": true,
+      "async_compute_recommended": true,
+      "min_render_scale": 0.50
+    }
+  }
+}
