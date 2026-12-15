@@ -36,14 +36,31 @@
   },
   "hardware_constraints": {
     "vcn_hardware_encoder": false,
-    "pcie_gen": "PCIe 4.0 x4 (mobile Navi 24 constraint)",
+    "pcie_gen": "PCIe 3.0 x4 host link (Ryzen 7 5800H Cezanne root constraint)",
     "raytracing_cores": 16,
-    "note": "RX 6500M has 4GB GDDR6 on 64-bit bus + 16MB Infinity Cache; aggressive VRAM residency and reduced PCIe staging traffic are critical."
+    "os_local_vram_budget_mb": 3444.03,
+    "note": "RX 6500M has 4GB GDDR6 on 64-bit bus + 16MB Infinity Cache; keep local residency <=2.9GB and pair FG with async EnqueueMakeResident."
+  },
+  "phase2_openworld": {
+    "gpu_cull": true,
+    "transient_aliasing": true,
+    "vrs": "adaptive-sri",
+    "mip_streaming": "sampler-feedback",
+    "async_residency_paging": "EnqueueMakeResident",
+    "directstorage_decompression": "gdeflate-gpu",
+    "directstorage_staging_mb": 12,
+    "compute_mode": "async",
+    "predictive_controller": true,
+    "z_prepass_on_dxr": true
   },
   "autotune_evidence": {
     "baseline_rendered_fps": 20.703,
     "tuned_rendered_fps": 35.942,
     "tuned_displayed_fps": 71.6,
-    "peak_local_vram_mb": 453.387
+    "peak_local_vram_mb": 453.387,
+    "phase2_openworld_soak_rendered_fps": 48.101,
+    "phase2_openworld_soak_displayed_fps": 95.96,
+    "phase2_openworld_soak_vram_mb": 2997.27,
+    "phase2_openworld_soak_vram_drift_mb": 0.0
   }
 }

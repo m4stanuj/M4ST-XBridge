@@ -33,6 +33,8 @@ Copy-Item (Join-Path $Root "README.md") $OutDir
 Copy-Item (Join-Path $Root "BENCHMARKS.md") (Join-Path $OutDir "docs")
 Copy-Item (Join-Path $Root "ARCHITECTURE.md") (Join-Path $OutDir "docs")
 Copy-Item (Join-Path $Root "SECURITY.md") (Join-Path $OutDir "docs")
+Copy-Item (Join-Path $Root "docs\PHASE2_REPORT.md") (Join-Path $OutDir "docs")
+Copy-Item (Join-Path $Root "docs\COMPARISON.md") (Join-Path $OutDir "docs")
 
 Write-Host "Packaged release bundle at: $OutDir"
 Get-ChildItem $OutDir -Recurse -File | Select-Object FullName, Length
