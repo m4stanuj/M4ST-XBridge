@@ -57,8 +57,16 @@ bool LruResidencyManager::ensure_resident(uint64_t id, uint64_t frame_index, uin
 
         if (device_ && e.pageable) {
             ID3D12Pageable* objs[] = { e.pageable };
-            if (FAILED(device_->MakeResident(1, objs))) {
-                return false;
+            Microsoft::WRL::ComPtr<ID3D12Device3> dev3;
+            if (async_fence_ && SUCCEEDED(device_->QueryInterface(IID_PPV_ARGS(&dev3)))) {
+                const UINT64 sig = ++async_fence_val_;
+                if (FAILED(dev3->EnqueueMakeResident(D3D12_RESIDENCY_FLAG_NONE, 1, objs, async_fence_, sig))) {
+                    return false;
+                }
+            } else {
+                if (FAILED(device_->MakeResident(1, objs))) {
+                    return false;
+                }
             }
         }
         e.resident = true;

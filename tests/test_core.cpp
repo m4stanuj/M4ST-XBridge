@@ -1,12 +1,17 @@
 #include "adaptive/controller.hpp"
+#include "adaptive/predictive_controller.hpp"
+#include "memory/direct_storage_streamer.hpp"
 #include "memory/residency_manager.hpp"
+#include "memory/transient_allocator.hpp"
 #include "memory/vram_budget.hpp"
+#include "profiler/amd_adl_telemetry.hpp"
 #include "profiler/telemetry.hpp"
 #include "runtime/capability_probe.hpp"
 #include "runtime/gdk_shim.hpp"
 #include "runtime/rdna_profiles.hpp"
 #include "runtime/scarlett_compat/sk_pso.h"
 #include "runtime/scarlett_compat/sk_topology.h"
+#include "shader/shader_cache.hpp"
 
 #include <atomic>
 #include <cmath>
@@ -233,6 +238,40 @@ void test_universal_rdna_profile_classifier() {
     XB_CHECK(prdna4.ml_fg_supported);
 }
 
+void test_shader_dedup_and_predictive_ctrl() {
+    xbridge::shader::ShaderPermutationRegistry reg;
+    bool dedup = false;
+    xbridge::shader::PermutationKey k1{ 0x111, 0x222, 0, 28, 1 };
+    const uint64_t h1 = reg.register_or_reuse(k1, "open_world_base", dedup);
+    XB_CHECK(!dedup);
+    const uint64_t h2 = reg.register_or_reuse(k1, "open_world_dup", dedup);
+    XB_CHECK(dedup && h1 == h2);
+    XB_CHECK(reg.stats().unique_permutations == 1 && reg.stats().deduplicated_hits == 1);
+
+    xbridge::adaptive::PredictiveController pctrl(33.333, 1.0);
+    xbridge::adaptive::PredictiveInput pin{};
+    pin.last_frame_ms = 40.0;
+    pin.camera_speed_norm = 0.8;
+    pin.streaming_pending_mb = 64.0;
+    pin.local_vram_usage_mb = 3100.0;
+    pin.local_vram_budget_mb = 3444.0;
+    pin.pressure = xbridge::memory::MemoryPressure::Critical;
+    const auto dec = pctrl.update(pin);
+    XB_CHECK(dec.vrs_preset == xbridge::adaptive::VrsPreset::AdaptiveSri);
+    XB_CHECK(dec.mip_lod_bias > 0.0f);
+
+    xbridge::profiler::AmdAdlTelemetry adl;
+    if (adl.init("6500M")) {
+        const auto s = adl.sample();
+        std::cout << "[ADL Probe] " << s.adapter_name
+                  << " | Edge=" << s.edge_temp_c << "C"
+                  << " Hotspot=" << s.hotspot_temp_c << "C"
+                  << " GFX=" << s.gfx_clock_mhz << "MHz"
+                  << " MEM=" << s.mem_clock_mhz << "MHz"
+                  << " Power=" << s.asic_power_w << "W\n";
+    }
+}
+
 } // namespace
 
 int main() {
@@ -243,6 +282,55 @@ int main() {
     test_gdk_shim_task_queue_and_async();
     test_scarlett_pso_and_topology_translation();
     test_universal_rdna_profile_classifier();
+    test_shader_dedup_and_predictive_ctrl();
+    {
+        // GDeflate real compression verification
+        std::vector<uint8_t> raw(256 * 1024);
+        for (size_t i = 0; i < raw.size(); ++i) {
+            raw[i] = static_cast<uint8_t>(((i * 13u) ^ (i >> 4)) & 0x7Fu);
+        }
+        std::vector<uint8_t> comp;
+        XB_CHECK(xbridge::memory::DirectStorageStreamer::compress_gdeflate(raw.data(), raw.size(), comp));
+        XB_CHECK(!comp.empty() && comp.size() < raw.size());
+
+        // Real GPU TransientAliasedPool verification on D3D12 device
+        Microsoft::WRL::ComPtr<IDXGIFactory6> f;
+        Microsoft::WRL::ComPtr<IDXGIAdapter4> ad;
+        xbridge::AdapterInfo info{};
+        if (xbridge::runtime::select_best_adapter(-1, f, ad, info)) {
+            Microsoft::WRL::ComPtr<ID3D12Device> dev;
+            if (SUCCEEDED(D3D12CreateDevice(ad.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&dev)))) {
+                D3D12MA::ALLOCATOR_DESC adesc{};
+                adesc.pDevice = dev.Get();
+                adesc.pAdapter = ad.Get();
+                Microsoft::WRL::ComPtr<D3D12MA::Allocator> alloc;
+                if (SUCCEEDED(D3D12MA::CreateAllocator(&adesc, &alloc))) {
+                    auto mk_desc = [](DXGI_FORMAT fmt) {
+                        D3D12_RESOURCE_DESC d{};
+                        d.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+                        d.Width = 1920;
+                        d.Height = 1080;
+                        d.DepthOrArraySize = 1;
+                        d.MipLevels = 1;
+                        d.Format = fmt;
+                        d.SampleDesc.Count = 1;
+                        d.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+                        return d;
+                    };
+                    std::vector<xbridge::memory::TransientResourceSpec> specs = {
+                        { "T0", mk_desc(DXGI_FORMAT_R16G16B16A16_FLOAT), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr, 0, 0 },
+                        { "T1", mk_desc(DXGI_FORMAT_R8_UNORM), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr, 1, 2 },
+                        { "T2", mk_desc(DXGI_FORMAT_R8G8B8A8_UNORM), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr, 3, 3 },
+                    };
+                    xbridge::memory::TransientAliasedPool pool;
+                    std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> res;
+                    xbridge::memory::TransientAliasingStats st{};
+                    XB_CHECK(pool.build(dev.Get(), alloc.Get(), specs, res, st));
+                    XB_CHECK(res.size() == 3 && st.saved_bytes > 0 && st.aliased_heap_bytes < st.unaliased_total_bytes);
+                }
+            }
+        }
+    }
     std::cout << "All M4ST-XBridge core unit tests passed.\n";
     return 0;
 }

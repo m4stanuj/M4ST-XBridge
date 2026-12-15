@@ -78,6 +78,8 @@ message(STATUS "Using DXC: ${DXC_EXECUTABLE}")
 add_library(xbridge_profiler STATIC
     profiler/telemetry.cpp
     profiler/telemetry.hpp
+    profiler/amd_adl_telemetry.cpp
+    profiler/amd_adl_telemetry.hpp
 )
 target_include_directories(xbridge_profiler PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(xbridge_profiler PUBLIC psapi)
@@ -89,6 +91,8 @@ add_library(xbridge_memory STATIC
     memory/residency_manager.hpp
     memory/upload_ring.cpp
     memory/upload_ring.hpp
+    memory/transient_allocator.cpp
+    memory/transient_allocator.hpp
     memory/direct_storage_streamer.cpp
     memory/direct_storage_streamer.hpp
 )
@@ -98,6 +102,8 @@ target_link_libraries(xbridge_memory PUBLIC D3D12MemoryAllocator d3d12 "${DSTORA
 add_library(xbridge_adaptive STATIC
     adaptive/controller.cpp
     adaptive/controller.hpp
+    adaptive/predictive_controller.cpp
+    adaptive/predictive_controller.hpp
 )
 target_include_directories(xbridge_adaptive PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(xbridge_adaptive PUBLIC xbridge_memory)
@@ -147,6 +153,8 @@ target_link_libraries(xbridge_runtime PUBLIC xbridge_profiler d3d12 dxgi dxguid)
 add_library(xbridge_renderer STATIC
     renderer/dx12_context.cpp
     renderer/dx12_context.hpp
+    renderer/open_world_runner.cpp
+    renderer/open_world_runner.hpp
     renderer/vulkan_probe.cpp
     renderer/vulkan_probe.hpp
 )
@@ -186,6 +194,11 @@ compile_hlsl_shader("shader/hlsl/stress_scene.hlsl" "PSMain" "ps_6_0" "stress_sc
 compile_hlsl_shader("shader/hlsl/upscale_blit.hlsl" "VSMain" "vs_6_0" "upscale_blit.vs.cso")
 compile_hlsl_shader("shader/hlsl/upscale_blit.hlsl" "PSMain" "ps_6_0" "upscale_blit.ps.cso")
 compile_hlsl_shader("shader/hlsl/async_compute.hlsl" "CSMain" "cs_6_0" "async_compute.cs.cso")
+compile_hlsl_shader("shader/hlsl/open_world_cull.hlsl" "CSMain" "cs_6_5" "open_world_cull.cs.cso")
+compile_hlsl_shader("shader/hlsl/open_world_vrs_sri.hlsl" "CSMain" "cs_6_5" "open_world_vrs_sri.cs.cso")
+compile_hlsl_shader("shader/hlsl/open_world_dxr.hlsl" "CSMain" "cs_6_5" "open_world_dxr.cs.cso")
+compile_hlsl_shader("shader/hlsl/open_world_scene.hlsl" "VSMain" "vs_6_5" "open_world_scene.vs.cso")
+compile_hlsl_shader("shader/hlsl/open_world_scene.hlsl" "PSMain" "ps_6_5" "open_world_scene.ps.cso")
 
 add_custom_target(xbridge_shaders ALL DEPENDS ${XBRIDGE_COMPILED_SHADERS})
 
@@ -206,7 +219,7 @@ endif()
 
 enable_testing()
 add_executable(xbridge_tests tests/test_core.cpp)
-target_link_libraries(xbridge_tests PRIVATE xbridge_profiler xbridge_memory xbridge_adaptive xbridge_runtime)
+target_link_libraries(xbridge_tests PRIVATE xbridge_profiler xbridge_memory xbridge_adaptive xbridge_runtime xbridge_shader)
 add_custom_command(TARGET xbridge_tests POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DSTORAGE_DLL}" "$<TARGET_FILE_DIR:xbridge_tests>/dstorage.dll"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DSTORAGE_CORE_DLL}" "$<TARGET_FILE_DIR:xbridge_tests>/dstoragecore.dll"

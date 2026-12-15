@@ -47,3 +47,17 @@
 ## EXP-011: GPU-Driven `ExecuteIndirect` Draw-Call Batching (`4000 draws, 16 ALU`)
 - **Result (RX 6500M):** Replaced 4,000-iteration CPU `DrawInstanced` loop (`485.13 FPS` avg / `418.57 FPS` 1% low) with single `ExecuteIndirect` (`617.67 FPS` avg / `567.99 FPS` 1% low — **`+27.3%` avg / `+35.7%` 1% low**).
 - **Verdict:** **RETAINED.**
+
+## EXP-012: Phase II Open-World WDDM Residency & DirectStorage Stall Elimination (`2026-12-15`)
+- **Hypothesis:** Synchronous `ID3D12Device::MakeResident` + blocking `dstorage.wait_fence` on every frame causes `38–159 ms` CPU frame spikes (`1% low < 15 FPS`), which can be eliminated by `ID3D12Device3::EnqueueMakeResident` (8-frame hysteresis) + non-blocking DirectStorage ring backpressure.
+- **Verification:**
+  1. Async `EnqueueMakeResident`: Raised `alu=700` optimized stack from `40.94 -> 49.24 FPS` avg and **`6.27 -> 26.24 FPS`** 1% low (`max 159.61 -> 38.11 ms`).
+  2. Non-blocking DirectStorage ring polling: Eliminated periodic 5-frame stalls on DXR `p2_F3_stack_dxr_shadows`, jumping from `43.89 -> 58.19 FPS` avg and **`6.05 -> 55.41 FPS`** 1% low.
+- **Verdict:** **RETAINED.**
+
+## EXP-013: Phase II Controlled Factorial A/B & Heavy Shader Overdraw Cliff (`2026-12-15`)
+- **Hypothesis:** Isolated RDNA 2 gains cannot be linearly added; GPU frustum culling helps CPU overhead without speeding up pixel-ALU-bound scenes unless paired with Adaptive VRS / DRS, and Early Z-prepass offsets DXR `RayQuery` cost when shader ALU is extreme.
+- **Verification (`phase2_factorial_summary.json` & `p2_heavy_*.json`):**
+  - GPU Cull alone (`10.71 FPS`, CPU `0.137 ms`), Adaptive VRS SRI alone (`34.79 FPS`), Combined stack (`61.10 FPS` headless / `50.14` rendered & `96.39` displayed with FG).
+  - At `alu=1600`, adding Z-Prepass + DXR 1.1 outran no-Z-prepass forward rendering (`36.47` vs `32.11 FPS` rendered; `71.25` vs `61.76` displayed).
+- **Verdict:** **RETAINED (`docs/PHASE2_REPORT.md`).**

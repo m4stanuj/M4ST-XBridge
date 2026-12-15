@@ -397,7 +397,8 @@ bool FfxBridge::configure_and_prepare_framegen(
     float frame_time_ms,
     uint64_t frame_id,
     bool fg_enabled,
-    bool reset) {
+    bool reset,
+    const FfxCameraBasis* camera) {
 
     if (!is_loaded() || !impl_->fg_ctx || !swapchain || !cmd || !depth || !motion_vectors) {
         return false;
@@ -417,6 +418,9 @@ bool FfxBridge::configure_and_prepare_framegen(
         return false;
     }
 
+    const FfxCameraBasis default_cam{};
+    const FfxCameraBasis& cam = camera ? *camera : default_cam;
+
     ffxDispatchDescFrameGenerationPrepareV2 prep{};
     prep.header.type = FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_V2;
     prep.frameID = frame_id;
@@ -431,10 +435,12 @@ bool FfxBridge::configure_and_prepare_framegen(
     prep.viewSpaceToMetersFactor = 1.0f;
     prep.depth = ffxApiGetResourceDX12(depth, FFX_API_RESOURCE_STATE_COMPUTE_READ);
     prep.motionVectors = ffxApiGetResourceDX12(motion_vectors, FFX_API_RESOURCE_STATE_COMPUTE_READ);
-    prep.cameraPosition[0] = 0.0f; prep.cameraPosition[1] = 0.0f; prep.cameraPosition[2] = -5.0f;
-    prep.cameraUp[0] = 0.0f; prep.cameraUp[1] = 1.0f; prep.cameraUp[2] = 0.0f;
-    prep.cameraRight[0] = 1.0f; prep.cameraRight[1] = 0.0f; prep.cameraRight[2] = 0.0f;
-    prep.cameraForward[0] = 0.0f; prep.cameraForward[1] = 0.0f; prep.cameraForward[2] = 1.0f;
+    for (int i = 0; i < 3; ++i) {
+        prep.cameraPosition[i] = cam.position[i];
+        prep.cameraUp[i] = cam.up[i];
+        prep.cameraRight[i] = cam.right[i];
+        prep.cameraForward[i] = cam.forward[i];
+    }
 
     return impl_->fns.Dispatch(&impl_->fg_ctx, &prep.header) == FFX_API_RETURN_OK;
 }

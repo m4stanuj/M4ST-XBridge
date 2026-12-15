@@ -380,13 +380,15 @@ bool Dx12BenchmarkRunner::run(
         memory::DirectStorageStats ds_stats{};
         std::string ds_err;
         const bool ok = streamer.stream_file_to_buffer(
-            tmp_asset.string(), ds_buf.Get(), 0, static_cast<uint32_t>(byte_size), ds_stats, ds_err);
+            tmp_asset.string(), ds_buf.Get(), 0,
+            static_cast<uint32_t>(byte_size), static_cast<uint32_t>(byte_size),
+            false, ds_stats, ds_err);
         std::filesystem::remove(tmp_asset);
         if (!ok) {
             out_error = ds_err;
             return false;
         }
-        out_summary.directstorage_gbps = ds_stats.throughput_gbps;
+        out_summary.directstorage_gbps = ds_stats.effective_gbps;
         out_summary.directstorage_ms = ds_stats.elapsed_ms;
     }
 

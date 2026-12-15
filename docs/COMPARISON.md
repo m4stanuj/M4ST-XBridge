@@ -3,14 +3,14 @@
 **Workload:** `1920x1080` output, `800 draws/frame`, `650 ALU iterations` (`2026-12-14`, `agents/autotuner.py`).  
 **Constraint:** Windows OS local VRAM budget on RX 6500M = `3444.03 MB` (`85%` safe limit = `2927.43 MB`).
 
-| Configuration | Internal Scale | App Rendered FPS | 1% Low FPS | ETW Displayed FPS | Peak Local VRAM (MB) | Verdict |
+| Configuration | Internal Scale | App Rendered FPS | 1% Low FPS | Measured Displayed FPS | Peak Local VRAM (MB) | Verdict |
 | :--- | :---: | ---: | ---: | ---: | ---: | :--- |
-| **Native 1080p Baseline (CAS)** | `1.00` | `20.703` | `20.404` | `20.703` | `34.27` | Below 30 FPS floor |
-| **CAS Quality (`0.77`)** | `0.77` | `33.971` | `28.930` | `33.971` | `34.27` | Spatial sharpen only; passes 30 FPS |
-| **FSR `3.1.6` Quality (`0.77`)** | `0.77` | `30.154` | `28.451` | `30.154` | `253.22` | Temporal AA upscaling; passes 30 FPS |
-| **FSR `4.1.2` INT8 Quality (`0.77`)** | `0.77` | `29.252` | `28.666` | `29.252` | `205.46` | **Rejected** (`29.3 < 30.0` rendered FPS) |
-| **FSR `3.1.6` Performance-Quality (`0.67`)** | `0.67` | `38.769` | `35.386` | `38.769` | `189.22` | High margin above 30 FPS |
-| **FSR `3.1.6` + FG `3.1.6` (`0.67`)** | `0.67` | **`35.942`** | **`34.730`** | **`71.60`** (`PresentMon`) | `453.39` | **Selected (`score 1519.66`)** — hits `>=30` rendered & `>=60` displayed |
+| **Native 1080p Baseline (CAS)** | `1.00` | `20.703` | `20.404` | `20.703` *(no FG)* | `34.27` | Below 30 FPS floor |
+| **CAS Quality (`0.77`)** | `0.77` | `33.971` | `28.930` | `33.971` *(no FG)* | `34.27` | Spatial sharpen only; passes 30 FPS |
+| **FSR `3.1.6` Quality (`0.77`)** | `0.77` | `30.154` | `28.451` | `30.154` *(no FG)* | `253.22` | Temporal AA upscaling; passes 30 FPS |
+| **FSR `4.1.2` INT8 Quality (`0.77`)** | `0.77` | `29.252` | `28.666` | `29.252` *(no FG)* | `205.46` | **Rejected** (`29.3 < 30.0` rendered FPS) |
+| **FSR `3.1.6` Performance-Quality (`0.67`)** | `0.67` | `38.769` | `35.386` | `38.769` *(no FG)* | `189.22` | High margin above 30 FPS |
+| **FSR `3.1.6` + FG `3.1.6` (`0.67`)** | `0.67` | **`35.942`** | **`34.730`** | **`71.60`** *(PresentMon ETW)* | `453.39` | **Selected (`score 1519.66`)** — hits `>=30` rendered & `>=60` displayed |
 
 ## Key Engineering Takeaways for RX 6500M (Navi 24)
 1. **FSR `3.1.6` vs FSR `4.1.2` INT8:** On RDNA 2 without FP8 WMMA, FSR `4.1.2` INT8 adds `+2.05 ms` compute cost per frame at `0.67` scale (`8.96 ms` vs `6.91 ms`), pushing borderline `0.77` workloads below `30 FPS`. `autotuner.py` automatically rejects it and selects FSR `3.1.6`.

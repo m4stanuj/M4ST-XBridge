@@ -24,3 +24,13 @@
 - **Date:** 2026-12-14
 - **Decision:** Use `D3D12MemoryAllocator` + `D3DX12Residency` + `DirectStorage` for streaming instead of adopting `SamplerFeedbackStreaming`.
 - **Rationale:** Upstream repo is archived/discontinued, requires custom `.XET` container conversion, and documents `UpdateTileMappings` heap-fragmentation stalls on non-Intel GPUs.
+
+## ADR-006: Async `EnqueueMakeResident` & Non-Blocking DirectStorage Ring Backpressure (2026-12-15)
+- **Status:** Accepted
+- **Decision:** Use `ID3D12Device3::EnqueueMakeResident` with an 8-frame hysteresis budget pass and skip queueing duplicate DirectStorage transfers when ring slots remain in flight (`!is_complete`) rather than blocking the render thread.
+- **Rationale:** Synchronous `MakeResident` and blocking `wait_fence` calls triggered `38–159 ms` 1% low stalls (`6.05–6.27 FPS`). Switching to async paging + non-blocking backpressure lifted 1% lows to `26.24–57.32 FPS` across open-world workloads.
+
+## ADR-007: DXGI `GetFrameStatistics` Present Counter Complementary to PresentMon ETW (2026-12-15)
+- **Status:** Accepted
+- **Decision:** Measure `IDXGISwapChain4::GetFrameStatistics` (`PresentCount`) and `GetLastPresentCount` directly around the measured window in `OpenWorldRunner`, alongside `PresentMon v2.6.1` ETW capture when elevated.
+- **Rationale:** In non-admin Windows shells, `presentmon.exe` logs an elevation warning and omits per-process rows; in-process `PresentCount` accurately detects FSR `3.1.6` FG frame doubling (`50.14` rendered vs `96.39` displayed FPS) without fabricating a `2x` multiplier.

@@ -24,3 +24,4 @@ third_party/*/
 benchmarks/results/*.csv
 benchmarks/results/*.json
 !benchmarks/results/.gitkeep
+umdrepoint.log

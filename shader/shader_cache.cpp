@@ -15,6 +15,34 @@ uint64_t fnv1a_64(const void* data, size_t size) {
     return hash;
 }
 
+uint64_t PermutationKey::combined_hash() const {
+    const uint64_t fields[5] = {
+        vs_hash,
+        ps_hash,
+        cs_hash,
+        static_cast<uint64_t>(rtv_format),
+        static_cast<uint64_t>(flags)
+    };
+    return fnv1a_64(fields, sizeof(fields));
+}
+
+uint64_t ShaderPermutationRegistry::register_or_reuse(
+    const PermutationKey& key,
+    const std::string& label,
+    bool& out_was_deduplicated) {
+    const uint64_t h = key.combined_hash();
+    ++stats_.total_requests;
+    if (entries_.find(h) != entries_.end()) {
+        out_was_deduplicated = true;
+        ++stats_.deduplicated_hits;
+        return h;
+    }
+    out_was_deduplicated = false;
+    entries_.emplace(h, label);
+    ++stats_.unique_permutations;
+    return h;
+}
+
 bool load_binary_file(const std::string& path, std::vector<uint8_t>& out_bytes) {
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     if (!in) return false;

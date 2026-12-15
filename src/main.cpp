@@ -1,4 +1,5 @@
 #include "renderer/dx12_context.hpp"
+#include "renderer/open_world_runner.hpp"
 #include "renderer/vulkan_probe.hpp"
 #include "runtime/capability_probe.hpp"
 #include "runtime/rdna_profiles.hpp"
@@ -24,6 +25,16 @@ void print_usage() {
               << "Usage: xbridge_bench [options]\n"
               << "  --probe                 Enumerate GPUs, D3D12 feature tiers, and L15 RDNA profiles\n"
               << "  --verify-xbox-pso       Translate an Xbox PSO stream and compile it on GPU via ID3D12Device2\n"
+              << "  --scene <name>          Scene workload: synthetic (Phase I) or openworld (Phase II) (default: synthetic)\n"
+              << "  --instances <n>         Open-world urban/traffic/crowd instances (default: 8192)\n"
+              << "  --working-set-mb <mb>   Open-world texture working set MB (default: 512; >3444 tests spillover)\n"
+              << "  --camera-speed <f>      Open-world camera & traffic speed multiplier (default: 1.0)\n"
+              << "  --predictive-ctrl       Enable Phase II predictive frame-time/VRAM/VRS controller\n"
+              << "  --gpu-cull              Enable GPU frustum culling & ExecuteIndirect compaction\n"
+              << "  --transient-alias       Enable D3D12MA transient resource memory aliasing\n"
+              << "  --dxr-shadows           Enable DXR Tier 1.1 inline RayQuery sun shadows\n"
+              << "  --mip-streaming <mode>  Working-set residency mode: naive, adaptive, sampler-feedback\n"
+              << "  --decomp <mode>         DirectStorage decompression: none, gdeflate-gpu, gdeflate-cpu\n"
               << "  --width <px>            Output width (default: 1920)\n"
               << "  --height <px>           Output height (default: 1080)\n"
               << "  --scale <0.25..1.0>     Initial internal render scale (default: 1.0)\n"
@@ -39,7 +50,7 @@ void print_usage() {
               << "  --directstorage-mb <m>  Benchmark DirectStorage 1.4.0 NVMe->VRAM transfer MB\n"
               << "  --upscaler <mode>       Upscaler: cas, fsr3, fsr4 (default: cas)\n"
               << "  --frame-gen             Enable FidelityFX FSR 3.1.x analytical Frame Generation (requires --windowed)\n"
-              << "  --vrs <rate>            Variable Rate Shading Tier 1/2: 1x1, 1x2, 2x1, 2x2 (default: 1x1)\n"
+              << "  --vrs <rate>            Variable Rate Shading Tier 1/2: 1x1, 1x2, 2x1, 2x2, adaptive-sri (default: 1x1)\n"
               << "  --indirect              Use D3D12 ExecuteIndirect multi-draw batching\n"
               << "  --no-pso-cache          Disable ID3D12PipelineLibrary disk cache\n"
               << "  --adapter <idx>         Override DXGI adapter index\n"
@@ -305,6 +316,26 @@ int main(int argc, char** argv) {
             cfg.vrs_rate = next_val("--vrs");
         } else if (arg == "--indirect") {
             cfg.use_indirect_draws = true;
+        } else if (arg == "--scene") {
+            cfg.scene = next_val("--scene");
+        } else if (arg == "--instances") {
+            cfg.openworld_instances = static_cast<uint32_t>(std::stoul(next_val("--instances")));
+        } else if (arg == "--working-set-mb") {
+            cfg.working_set_mb = static_cast<uint32_t>(std::stoul(next_val("--working-set-mb")));
+        } else if (arg == "--camera-speed") {
+            cfg.camera_speed = std::stod(next_val("--camera-speed"));
+        } else if (arg == "--predictive-ctrl") {
+            cfg.predictive_ctrl = true;
+        } else if (arg == "--gpu-cull") {
+            cfg.gpu_cull = true;
+        } else if (arg == "--transient-alias") {
+            cfg.transient_alias = true;
+        } else if (arg == "--dxr-shadows") {
+            cfg.dxr_shadows = true;
+        } else if (arg == "--mip-streaming") {
+            cfg.mip_streaming = next_val("--mip-streaming");
+        } else if (arg == "--decomp") {
+            cfg.decomp_mode = next_val("--decomp");
         } else if (arg == "--no-pso-cache") {
             cfg.use_pso_cache = false;
         } else if (arg == "--adapter") {
@@ -330,22 +361,31 @@ int main(int argc, char** argv) {
         return verify_xbox_pso_on_gpu(shader_dir, cfg.adapter_override);
     }
 
-    xbridge::renderer::Dx12BenchmarkRunner runner;
     xbridge::BenchmarkSummary summary{};
     std::string error;
-    if (!runner.run(cfg, shader_dir, summary, error)) {
+    bool ok = false;
+    if (cfg.scene == "openworld") {
+        xbridge::renderer::OpenWorldRunner ow_runner;
+        ok = ow_runner.run(cfg, shader_dir, summary, error);
+    } else {
+        xbridge::renderer::Dx12BenchmarkRunner runner;
+        ok = runner.run(cfg, shader_dir, summary, error);
+    }
+    if (!ok) {
         std::cerr << "Benchmark failed: " << error << "\n";
         return 1;
     }
 
     std::cout << std::fixed << std::setprecision(2)
-              << "=== M4ST XBridge DX12 Benchmark ===\n"
+              << "=== M4ST XBridge DX12 Benchmark (" << summary.config.scene << ") ===\n"
               << "Adapter:          " << summary.adapter.description << "\n"
               << "Output:           " << summary.config.output_width << "x" << summary.config.output_height
               << " (" << (summary.config.windowed ? "Windowed Swapchain" : "Headless Offscreen") << ")\n"
               << "Internal Render:  " << summary.render_width << "x" << summary.render_height
-              << " (final scale=" << summary.final_render_scale << ", adaptive=" << (summary.config.adaptive_drs ? "on" : "off") << ")\n"
-              << "Workload:         " << summary.config.draw_calls << " draws/frame, " << summary.config.alu_iterations << " ALU iters\n"
+              << " (final scale=" << summary.final_render_scale << ", adaptive=" << (summary.config.adaptive_drs ? "on" : "off")
+              << ", pred=" << (summary.config.predictive_ctrl ? "on" : "off") << ")\n"
+              << "Workload:         " << (summary.config.scene == "openworld" ? summary.config.openworld_instances : summary.config.draw_calls)
+              << " instances/draws (active_avg=" << summary.active_draws_avg << "), " << summary.config.alu_iterations << " ALU iters\n"
               << "Frames Measured:  " << summary.measured_frames << " (" << summary.total_elapsed_sec << " s)\n"
               << "Avg Rendered FPS: " << summary.avg_rendered_fps << " FPS\n"
               << "1% Low FPS:       " << summary.one_percent_low_fps << " FPS\n"
@@ -353,19 +393,30 @@ int main(int argc, char** argv) {
               << " min=" << summary.min_frame_ms
               << " p95=" << summary.p95_frame_ms
               << " p99=" << summary.p99_frame_ms
-              << " max=" << summary.max_frame_ms << "\n"
+              << " max=" << summary.max_frame_ms
+              << " cpu=" << summary.avg_cpu_record_ms
+              << " gpu_wait=" << summary.avg_gpu_wait_ms << "\n"
               << "Shader/PSO (ms):  load=" << summary.shader_load_ms
               << " pso=" << summary.pso_create_ms
-              << " (cache_hit=" << (summary.pso_cache_hit ? "yes" : "no") << ")\n"
+              << " (cache_hit=" << (summary.pso_cache_hit ? "yes" : "no")
+              << ", dedup_psos=" << summary.deduplicated_psos << ")\n"
               << "Peak Local VRAM:  " << summary.peak_local_vram_mb << " MB / "
-              << summary.local_vram_budget_mb << " MB budget\n"
+              << summary.local_vram_budget_mb << " MB budget (NonLocal=" << summary.peak_non_local_vram_mb
+              << " MB, AliasSaved=" << summary.transient_vram_saved_mb << " MB)\n"
               << "Peak Process RAM: " << summary.peak_process_ram_mb << " MB\n"
               << "Upscaler:         " << summary.upscaler_version << "\n"
               << "Frame Gen Active: " << (summary.frame_generation_active ? "yes" : "no")
-              << " (" << summary.framegen_version << ", Note: use PresentMon for true Displayed FPS)\n";
-    if (cfg.directstorage_bench_mb > 0) {
-        std::cout << "DirectStorage:    " << cfg.directstorage_bench_mb << " MB in "
-                  << summary.directstorage_ms << " ms (" << summary.directstorage_gbps << " GB/s)\n";
+              << " (" << summary.framegen_version
+              << ", DisplayedFPS=" << summary.avg_displayed_fps << " via DXGI PresentCount)\n";
+    if (summary.avg_gpu_clock_mhz > 0.0 || summary.avg_gpu_edge_temp_c > 0.0) {
+        std::cout << "AMD ADL Telemetry: Edge=" << summary.avg_gpu_edge_temp_c
+                  << "C HotspotPeak=" << summary.peak_gpu_hotspot_temp_c
+                  << "C GFX=" << summary.avg_gpu_clock_mhz
+                  << "MHz MEM=" << summary.avg_mem_clock_mhz
+                  << "MHz Power=" << summary.avg_gpu_power_w << "W\n";
+    }
+    if (cfg.directstorage_bench_mb > 0 || summary.directstorage_gbps > 0.0) {
+        std::cout << "DirectStorage:    " << summary.directstorage_ms << " ms (" << summary.directstorage_gbps << " GB/s)\n";
     }
 
     return 0;

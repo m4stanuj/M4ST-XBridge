@@ -40,6 +40,7 @@ public:
     explicit LruResidencyManager(ID3D12Device* device = nullptr);
 
     void set_device(ID3D12Device* device) noexcept { device_ = device; }
+    void set_async_fence(ID3D12Fence* fence) noexcept { async_fence_ = fence; }
     uint64_t register_resource(ID3D12Pageable* pageable, uint64_t size_bytes, ResidencyPriority prio, const std::string& name);
     void unregister_resource(uint64_t id);
 
@@ -53,6 +54,8 @@ public:
 
 private:
     ID3D12Device* device_ = nullptr;
+    ID3D12Fence* async_fence_ = nullptr;
+    uint64_t async_fence_val_ = 0;
     uint64_t next_id_ = 1;
     std::vector<ResidentEntry> entries_;
     ResidencyStats stats_{};

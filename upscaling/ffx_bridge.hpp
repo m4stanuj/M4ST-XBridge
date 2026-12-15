@@ -37,6 +37,13 @@ struct FfxFrameGenConfig {
     DXGI_FORMAT backbuffer_format = DXGI_FORMAT_R8G8B8A8_UNORM;
 };
 
+struct FfxCameraBasis {
+    float position[3] = { 0.0f, 0.0f, -5.0f };
+    float up[3] = { 0.0f, 1.0f, 0.0f };
+    float right[3] = { 1.0f, 0.0f, 0.0f };
+    float forward[3] = { 0.0f, 0.0f, 1.0f };
+};
+
 class FfxBridge {
 public:
     FfxBridge() = default;
@@ -92,7 +99,8 @@ public:
         float frame_time_ms,
         uint64_t frame_id,
         bool fg_enabled,
-        bool reset);
+        bool reset,
+        const FfxCameraBasis* camera = nullptr);
 
     void destroy_framegen(IDXGISwapChain4* swapchain);
 

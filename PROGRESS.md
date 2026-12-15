@@ -22,3 +22,4 @@
 | L13 — Runtime comparison report | **DONE** | `docs/COMPARISON.md` head-to-head matrix on RX 6500M |
 | L14 — RX 6500M optimized release | **DONE** | `profiles/rx6500m_tuned.json` + `scripts/package.ps1` release bundle |
 | L15 — Universal AMD RDNA compatibility | **DONE** | `rdna_profiles` (`rdna_universal.json`), live Xbox PSO GPU compile (`S_OK`), cross-adapter (`102.54` vs `33.74 FPS`) |
+| **Phase II — Hardware Limit Optimization (`phase2-hardware-opt`)** | **DONE** | `OpenWorldRunner` (`8192` instances, `3.6 GB` working set): `10.60 -> 61.10 FPS` headless (`50.14` rendered / `96.39` DXGI displayed w/ FG), `0.0 MB` VRAM leak in `3000`-frame soak (`docs/PHASE2_REPORT.md`) |
