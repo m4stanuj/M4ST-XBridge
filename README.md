@@ -18,8 +18,11 @@ python .\security\audit_deps.py
 # Probe RX 6500M hardware & D3D12 feature tiers
 .\build\release\xbridge_bench.exe --probe
 
-# Run baseline vs Adaptive DRS + 3 GB VRAM pressure experiment
-python .\agents\benchmark_runner.py
+# Run the quickstart demo (task graph summary, security audit, and --probe if built)
+python .\demos\quickstart_demo.py
+
+# Run baseline vs Adaptive DRS + 3 GB VRAM pressure experiment (module invocation)
+python -m agents.benchmark_runner
 ```
 
 ## Architecture & Living Docs

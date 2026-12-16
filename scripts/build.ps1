@@ -25,8 +25,25 @@ if (-not (Test-Path $VcVars)) {
     throw "vcvars64.bat not found at $VcVars"
 }
 
-$Cmake = "C:\Program Files\CMake\bin\cmake.exe"
-$NinjaDir = "C:\Users\m4st\AppData\Local\Microsoft\WinGet\Packages\Ninja-build.Ninja_Microsoft.Winget.Source_8wekyb3d8bbwe"
+$CmakeCmd = Get-Command cmake -ErrorAction SilentlyContinue
+if ($CmakeCmd) {
+    $Cmake = $CmakeCmd.Source
+} else {
+    $Cmake = "C:\Program Files\CMake\bin\cmake.exe"
+}
+if (-not (Test-Path $Cmake)) {
+    throw "cmake.exe not found on PATH or at $Cmake"
+}
+
+$NinjaCmd = Get-Command ninja -ErrorAction SilentlyContinue
+if ($NinjaCmd) {
+    $NinjaDir = Split-Path -Parent $NinjaCmd.Source
+} else {
+    $NinjaDir = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Packages\Ninja-build.Ninja_Microsoft.Winget.Source_8wekyb3d8bbwe"
+}
+if (-not (Test-Path (Join-Path $NinjaDir "ninja.exe"))) {
+    throw "ninja.exe not found on PATH or in $NinjaDir"
+}
 
 $BatFile = Join-Path $env:TEMP "xbridge_build_env.bat"
 @"

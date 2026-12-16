@@ -12,7 +12,6 @@ from typing import Any
 from agents.benchmark_runner import DEFAULT_EXE, RESULTS_DIR
 from agents.presentmon_capture import run_with_presentmon
 
-
 COMMON_OW = [
     "--scene", "openworld",
     "--width", "1920",
@@ -89,15 +88,51 @@ def main() -> int:
 
     results: dict[str, Any] = {"headless_factorial": [], "windowed_presentmon": {}}
 
+    base_opt = [
+        "--scale", "0.67", "--upscaler", "fsr3", "--gpu-cull", "--transient-alias",
+        "--vrs", "adaptive-sri", "--mip-streaming", "sampler-feedback",
+        "--compute-mode", "async", "--predictive-ctrl",
+    ]
     experiments: list[tuple[str, list[str]]] = [
-        ("p2_A_baseline_native", ["--scale", "1.0", "--vrs", "1x1", "--mip-streaming", "naive", "--decomp", "none", "--compute-mode", "serial", "--upscaler", "cas"]),
-        ("p2_B_gpu_cull_only", ["--scale", "1.0", "--vrs", "1x1", "--mip-streaming", "naive", "--decomp", "none", "--compute-mode", "serial", "--upscaler", "cas", "--gpu-cull"]),
-        ("p2_C_residency_gdeflate_alias", ["--scale", "1.0", "--vrs", "1x1", "--mip-streaming", "sampler-feedback", "--decomp", "gdeflate-gpu", "--compute-mode", "serial", "--upscaler", "cas", "--transient-alias"]),
-        ("p2_D_vrs_adaptive_sri_only", ["--scale", "1.0", "--vrs", "adaptive-sri", "--mip-streaming", "naive", "--decomp", "none", "--compute-mode", "serial", "--upscaler", "cas"]),
-        ("p2_E_gpu_cull_plus_async", ["--scale", "1.0", "--vrs", "1x1", "--mip-streaming", "naive", "--decomp", "none", "--compute-mode", "async", "--upscaler", "cas", "--gpu-cull"]),
-        ("p2_F1_stack_gdeflate_gpu", ["--scale", "0.67", "--upscaler", "fsr3", "--gpu-cull", "--transient-alias", "--vrs", "adaptive-sri", "--mip-streaming", "sampler-feedback", "--decomp", "gdeflate-gpu", "--compute-mode", "async", "--predictive-ctrl"]),
-        ("p2_F2_stack_gdeflate_cpu", ["--scale", "0.67", "--upscaler", "fsr3", "--gpu-cull", "--transient-alias", "--vrs", "adaptive-sri", "--mip-streaming", "sampler-feedback", "--decomp", "gdeflate-cpu", "--compute-mode", "async", "--predictive-ctrl"]),
-        ("p2_F3_stack_dxr_shadows", ["--scale", "0.67", "--upscaler", "fsr3", "--gpu-cull", "--transient-alias", "--vrs", "adaptive-sri", "--mip-streaming", "sampler-feedback", "--decomp", "gdeflate-gpu", "--compute-mode", "async", "--predictive-ctrl", "--dxr-shadows"]),
+        (
+            "p2_A_baseline_native",
+            [
+                "--scale", "1.0", "--vrs", "1x1", "--mip-streaming", "naive",
+                "--decomp", "none", "--compute-mode", "serial", "--upscaler", "cas",
+            ],
+        ),
+        (
+            "p2_B_gpu_cull_only",
+            [
+                "--scale", "1.0", "--vrs", "1x1", "--mip-streaming", "naive",
+                "--decomp", "none", "--compute-mode", "serial", "--upscaler", "cas", "--gpu-cull",
+            ],
+        ),
+        (
+            "p2_C_residency_gdeflate_alias",
+            [
+                "--scale", "1.0", "--vrs", "1x1", "--mip-streaming", "sampler-feedback",
+                "--decomp", "gdeflate-gpu", "--compute-mode", "serial", "--upscaler", "cas",
+                "--transient-alias",
+            ],
+        ),
+        (
+            "p2_D_vrs_adaptive_sri_only",
+            [
+                "--scale", "1.0", "--vrs", "adaptive-sri", "--mip-streaming", "naive",
+                "--decomp", "none", "--compute-mode", "serial", "--upscaler", "cas",
+            ],
+        ),
+        (
+            "p2_E_gpu_cull_plus_async",
+            [
+                "--scale", "1.0", "--vrs", "1x1", "--mip-streaming", "naive",
+                "--decomp", "none", "--compute-mode", "async", "--upscaler", "cas", "--gpu-cull",
+            ],
+        ),
+        ("p2_F1_stack_gdeflate_gpu", [*base_opt, "--decomp", "gdeflate-gpu"]),
+        ("p2_F2_stack_gdeflate_cpu", [*base_opt, "--decomp", "gdeflate-cpu"]),
+        ("p2_F3_stack_dxr_shadows", [*base_opt, "--decomp", "gdeflate-gpu", "--dxr-shadows"]),
     ]
 
     baseline_fps: float | None = None
@@ -108,12 +143,16 @@ def main() -> int:
             baseline_fps = raw["metrics"]["avg_rendered_fps"]
         row = summarize_headless(name, raw, baseline_fps)
         results["headless_factorial"].append(row)
-        print(f"  -> {row['avg_rendered_fps']:.2f} FPS (1%={row['one_percent_low_fps']:.2f}, VRAM={row['peak_local_vram_mb']:.1f}MB, NonLocal={row['peak_non_local_vram_mb']:.1f}MB)", flush=True)
+        print(
+            f"  -> {row['avg_rendered_fps']:.2f} FPS (1%={row['one_percent_low_fps']:.2f}, "
+            f"VRAM={row['peak_local_vram_mb']:.1f}MB, NonLocal={row['peak_non_local_vram_mb']:.1f}MB)",
+            flush=True,
+        )
 
     pm_configs: list[tuple[str, list[str]]] = [
-        ("p2_G_win_opt_no_fg", ["--scale", "0.67", "--upscaler", "fsr3", "--gpu-cull", "--transient-alias", "--vrs", "adaptive-sri", "--mip-streaming", "sampler-feedback", "--decomp", "gdeflate-gpu", "--compute-mode", "async", "--predictive-ctrl"]),
-        ("p2_H_win_opt_with_fg", ["--scale", "0.67", "--upscaler", "fsr3", "--frame-gen", "--gpu-cull", "--transient-alias", "--vrs", "adaptive-sri", "--mip-streaming", "sampler-feedback", "--decomp", "gdeflate-gpu", "--compute-mode", "async", "--predictive-ctrl"]),
-        ("p2_I_win_dxr_with_fg", ["--scale", "0.67", "--upscaler", "fsr3", "--frame-gen", "--gpu-cull", "--transient-alias", "--vrs", "adaptive-sri", "--mip-streaming", "sampler-feedback", "--decomp", "gdeflate-gpu", "--compute-mode", "async", "--predictive-ctrl", "--dxr-shadows"]),
+        ("p2_G_win_opt_no_fg", [*base_opt, "--decomp", "gdeflate-gpu"]),
+        ("p2_H_win_opt_with_fg", [*base_opt, "--decomp", "gdeflate-gpu", "--frame-gen"]),
+        ("p2_I_win_dxr_with_fg", [*base_opt, "--decomp", "gdeflate-gpu", "--frame-gen", "--dxr-shadows"]),
     ]
     for name, extra in pm_configs:
         print(f"[Windowed] Running {name} ...", flush=True)
@@ -121,7 +160,11 @@ def main() -> int:
         pm = results["windowed_presentmon"][name]["presentmon_etw"]
         xm = results["windowed_presentmon"][name]["xbridge_metrics"]
         disp = pm.get("etw_displayed_fps") or xm.get("avg_displayed_fps", 0.0)
-        print(f"  -> Rendered={xm['avg_rendered_fps']:.2f} FPS | 1%={xm['one_percent_low_fps']:.2f} | Displayed={disp:.2f} FPS | VRAM={xm['peak_local_vram_mb']:.1f}MB", flush=True)
+        print(
+            f"  -> Rendered={xm['avg_rendered_fps']:.2f} FPS | 1%={xm['one_percent_low_fps']:.2f} | "
+            f"Displayed={disp:.2f} FPS | VRAM={xm['peak_local_vram_mb']:.1f}MB",
+            flush=True,
+        )
 
     out_summary = RESULTS_DIR / "phase2_factorial_summary.json"
     out_summary.write_text(json.dumps(results, indent=2), encoding="utf-8")

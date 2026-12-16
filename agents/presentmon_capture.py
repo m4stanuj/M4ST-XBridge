@@ -11,7 +11,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_EXE = ROOT / "build" / "release" / "xbridge_bench.exe"
 RESULTS_DIR = ROOT / "benchmarks" / "results"
@@ -113,14 +112,22 @@ def run_with_presentmon(
     bench_proc = subprocess.run(bench_cmd, capture_output=True, text=True, check=False)
 
     time.sleep(0.5)
-    subprocess.run(["presentmon", "--session_name", "XBridgePM", "--terminate_existing_session"], capture_output=True, check=False)
+    subprocess.run(
+        ["presentmon", "--session_name", "XBridgePM", "--terminate_existing_session"],
+        capture_output=True,
+        check=False,
+    )
     pm_out, pm_err = pm_proc.communicate(timeout=10)
 
     if bench_proc.returncode != 0:
         raise RuntimeError(f"xbridge_bench failed ({bench_proc.returncode}): {bench_proc.stderr or bench_proc.stdout}")
 
     summary = json.loads(bench_json.read_text(encoding="utf-8"))
-    pm_stats = parse_presentmon_csv(pm_csv) if pm_csv.exists() else {"error": f"PresentMon CSV missing: {pm_err or pm_out}"}
+    pm_stats = (
+        parse_presentmon_csv(pm_csv)
+        if pm_csv.exists()
+        else {"error": f"PresentMon CSV missing: {pm_err or pm_out}"}
+    )
     return {
         "xbridge_metrics": summary["metrics"],
         "presentmon_etw": pm_stats,
@@ -135,12 +142,19 @@ def main() -> int:
     no_fg = run_with_presentmon(
         "pm_fsr3_no_fg",
         args.exe,
-        ["--width", "1920", "--height", "1080", "--scale", "0.67", "--frames", "120", "--warmup", "20", "--draws", "800", "--alu", "550", "--upscaler", "fsr3"],
+        [
+            "--width", "1920", "--height", "1080", "--scale", "0.67",
+            "--frames", "120", "--warmup", "20", "--draws", "800", "--alu", "550", "--upscaler", "fsr3",
+        ],
     )
     with_fg = run_with_presentmon(
         "pm_fsr3_with_fg",
         args.exe,
-        ["--width", "1920", "--height", "1080", "--scale", "0.67", "--frames", "120", "--warmup", "20", "--draws", "800", "--alu", "550", "--upscaler", "fsr3", "--frame-gen"],
+        [
+            "--width", "1920", "--height", "1080", "--scale", "0.67",
+            "--frames", "120", "--warmup", "20", "--draws", "800", "--alu", "550",
+            "--upscaler", "fsr3", "--frame-gen",
+        ],
     )
     print(json.dumps({"fsr3_no_fg": no_fg, "fsr3_with_fg": with_fg}, indent=2))
     return 0

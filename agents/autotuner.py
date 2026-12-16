@@ -11,7 +11,6 @@ from typing import Any
 from agents.benchmark_runner import DEFAULT_EXE, RESULTS_DIR, run_benchmark
 from agents.presentmon_capture import run_with_presentmon
 
-
 ROOT = Path(__file__).resolve().parent.parent
 PROFILES_DIR = ROOT / "profiles"
 

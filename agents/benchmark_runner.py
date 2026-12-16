@@ -9,7 +9,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_EXE = ROOT / "build" / "release" / "xbridge_bench.exe"
 RESULTS_DIR = ROOT / "benchmarks" / "results"
@@ -64,7 +63,9 @@ def compare_against_baseline(baseline: dict[str, Any], candidate: dict[str, Any]
     bm = baseline["metrics"]
     cm = candidate["metrics"]
     fps_delta_pct = ((cm["avg_rendered_fps"] - bm["avg_rendered_fps"]) / max(bm["avg_rendered_fps"], 1e-6)) * 100.0
-    p1_delta_pct = ((cm["one_percent_low_fps"] - bm["one_percent_low_fps"]) / max(bm["one_percent_low_fps"], 1e-6)) * 100.0
+    p1_delta_pct = (
+        (cm["one_percent_low_fps"] - bm["one_percent_low_fps"]) / max(bm["one_percent_low_fps"], 1e-6)
+    ) * 100.0
     frametime_delta_ms = cm["avg_frame_ms"] - bm["avg_frame_ms"]
     vram_delta_mb = cm["peak_local_vram_mb"] - bm["peak_local_vram_mb"]
 
@@ -93,9 +94,28 @@ def main() -> int:
         print(f"Executable not found: {args.exe}", file=sys.stderr)
         return 1
 
-    base = run_benchmark(args.exe, "exp_heavy_native_1080p", draws=args.draws, alu=args.alu, frames=args.frames, scale=1.0, adaptive=False)
-    drs = run_benchmark(args.exe, "exp_heavy_adaptive_drs", draws=args.draws, alu=args.alu, frames=args.frames, scale=1.0, adaptive=True)
-    vram_stress = run_benchmark(args.exe, "exp_vram_pressure_3000mb", draws=args.draws, alu=256, frames=60, scale=1.0, vram_alloc_mb=3000, adaptive=True)
+    base = run_benchmark(
+        args.exe,
+        "exp_heavy_native_1080p",
+        draws=args.draws,
+        alu=args.alu,
+        frames=args.frames,
+        scale=1.0,
+        adaptive=False,
+    )
+    drs = run_benchmark(
+        args.exe, "exp_heavy_adaptive_drs", draws=args.draws, alu=args.alu, frames=args.frames, scale=1.0, adaptive=True
+    )
+    vram_stress = run_benchmark(
+        args.exe,
+        "exp_vram_pressure_3000mb",
+        draws=args.draws,
+        alu=256,
+        frames=60,
+        scale=1.0,
+        vram_alloc_mb=3000,
+        adaptive=True,
+    )
 
     cmp_drs = compare_against_baseline(base, drs)
     print(json.dumps({
