@@ -45,10 +45,23 @@ set(DSTORAGE_LIB "${DSTORAGE_DIR}/native/lib/x64/dstorage.lib")
 set(DSTORAGE_DLL "${DSTORAGE_DIR}/native/bin/x64/dstorage.dll")
 set(DSTORAGE_CORE_DLL "${DSTORAGE_DIR}/native/bin/x64/dstoragecore.dll")
 
-# FidelityFX SDK v2.4.0 (expected in build/release/_deps/fidelityfx-2.4.0 or FFX_SDK_ROOT)
+# FidelityFX SDK v2.4.0 (reuse local cache or auto-fetch pinned MIT/AMD SDK commit)
 set(FFX_SDK_ROOT "${CMAKE_BINARY_DIR}/_deps/fidelityfx-2.4.0/Kits/FidelityFX" CACHE PATH "Path to Kits/FidelityFX")
 if(NOT EXISTS "${FFX_SDK_ROOT}/api/include/ffx_api.h")
     set(FFX_SDK_ROOT "${CMAKE_SOURCE_DIR}/build/release/_deps/fidelityfx-2.4.0/Kits/FidelityFX")
+endif()
+if(NOT EXISTS "${FFX_SDK_ROOT}/api/include/ffx_api.h")
+    FetchContent_Declare(
+        fidelityfx_sdk
+        URL https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/archive/7539ae8b6568ad29ed78a753404351daf3b5cca7.zip
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+    FetchContent_GetProperties(fidelityfx_sdk)
+    if(NOT fidelityfx_sdk_POPULATED)
+        message(STATUS "Downloading AMD FidelityFX SDK v2.4.0...")
+        FetchContent_Populate(fidelityfx_sdk)
+    endif()
+    set(FFX_SDK_ROOT "${fidelityfx_sdk_SOURCE_DIR}/Kits/FidelityFX")
 endif()
 if(EXISTS "${FFX_SDK_ROOT}/api/include/ffx_api.h")
     message(STATUS "Using FidelityFX SDK: ${FFX_SDK_ROOT}")
