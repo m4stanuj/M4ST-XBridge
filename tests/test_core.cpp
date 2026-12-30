@@ -347,6 +347,24 @@ int main() {
         XB_CHECK(guard.evaluate(3444.0, 2300.0).pressure == m4st::xbridge::MemoryPressure::Elevated);
         XB_CHECK(guard.evaluate(3444.0, 2750.0).pressure == m4st::xbridge::MemoryPressure::Critical);
         XB_CHECK(guard.evaluate(3444.0, 3000.0).pressure == m4st::xbridge::MemoryPressure::OverBudget);
+
+        DXGI_ADAPTER_DESC1 nv4g{};
+        nv4g.VendorId = 0x10DEu;
+        nv4g.DedicatedVideoMemory = 4096ULL * 1024ULL * 1024ULL;
+        XB_CHECK(std::string(m4st::xbridge::ClassifyAdapterProfile(nv4g).tier_name) == "NVIDIA_LowVRAM_4GB");
+
+        DXGI_ADAPTER_DESC1 intel4g{};
+        intel4g.VendorId = 0x8086u;
+        intel4g.DedicatedVideoMemory = 4096ULL * 1024ULL * 1024ULL;
+        XB_CHECK(std::string(m4st::xbridge::ClassifyAdapterProfile(intel4g).tier_name) == "Intel_Arc_LowVRAM_4GB");
+
+        m4st::xbridge::VramGuardMonitor mon({}, 0.03);
+        int transitions = 0;
+        mon.set_on_pressure_change([&](auto, auto, const auto&) { ++transitions; });
+        XB_CHECK(mon.update(3444.0, 2750.0).pressure == m4st::xbridge::MemoryPressure::Critical);
+        XB_CHECK(mon.update(3444.0, 2600.0).pressure == m4st::xbridge::MemoryPressure::Critical); // hysteresis holds
+        XB_CHECK(mon.update(3444.0, 1000.0).pressure == m4st::xbridge::MemoryPressure::Nominal);
+        XB_CHECK(transitions == 2);
     }
     std::cout << "All M4ST-XBridge core unit tests passed.\n";
     return 0;

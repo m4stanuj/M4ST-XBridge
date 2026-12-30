@@ -1,0 +1,26 @@
+name: GPU Benchmark Submission
+description: Submit empirical xbridge_bench.exe results for the multi-GPU community matrix.
+title: "[GPU Bench] <GPU Model> (<VRAM> GB)"
+labels: ["benchmark"]
+body:
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU & Driver
+      placeholder: "e.g. AMD Radeon RX 6500M 4GB, Adrenalin 26.12.1"
+    validations:
+      required: true
+  - type: textarea
+    id: probe
+    attributes:
+      label: Output of `xbridge_bench.exe --probe`
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: json
+    attributes:
+      label: Output JSON from `--scene openworld --working-set-mb 3600 --predictive-ctrl --gpu-cull --transient-alias --upscaler fsr3 --output-json out.json`
+      render: json
+    validations:
+      required: true

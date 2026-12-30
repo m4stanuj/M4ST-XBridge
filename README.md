@@ -1,7 +1,11 @@
 # M4ST XBridge
 
+![M4ST-XBridge Hero Banner](docs/assets/hero_banner.png)
+
 **Adaptive RDNA 2 Compatibility & Low-VRAM Optimization Engine**  
 Primary development target: **MSI Bravo 15** (AMD Ryzen 7 5800H, AMD Radeon RX 6500M 4 GB VRAM, 16 GB RAM, Windows 11 x64).
+
+![M4ST-XBridge Verified RX 6500M Benchmarks](docs/assets/m4st_xbridge_benchmarks.gif)
 
 ## Quick Start
 
@@ -26,7 +30,14 @@ python -m agents.benchmark_runner
 ```
 
 ## Drop-In 4 GB VRAM Guard (`include/xbridge_vram_guard.hpp`)
-Any external D3D12 engine or Xbox Series (`d3d12_xs`) compatibility layer (such as `scarlett-layer` Apache-2.0) can include the zero-dependency MIT header `include/xbridge_vram_guard.hpp` to get automatic RDNA2 4 GB profiling (`FSR_3_1_6`, `12 MB` DirectStorage staging) and per-60-frame `DXGI_QUERY_VIDEO_MEMORY_INFO` pressure detection.
+Any external D3D12 engine or Xbox Series (`d3d12_xs`) compatibility layer (such as `scarlett-layer` Apache-2.0) can include the zero-dependency MIT header `include/xbridge_vram_guard.hpp` (or link `m4st::vram_guard` via CMake `FetchContent`) to get multi-vendor 4 GB profiling (`AMD`/`NVIDIA`/`Intel`), hysteresis-debounced `VramGuardMonitor` callbacks, and `DXGI_QUERY_VIDEO_MEMORY_INFO` pressure detection:
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(m4st_xbridge GIT_REPOSITORY https://github.com/m4stanuj/M4ST-XBridge.git GIT_TAG main)
+FetchContent_MakeAvailable(m4st_xbridge)
+target_link_libraries(your_target PRIVATE m4st::vram_guard)
+```
 
 **Verified Hybrid HardwareLab Run (2026-12-30 on RX 6500M):**
 - `scarlett-layer` (`d3d12_xs.dll` + `xbridge_vram_guard.hpp` + 10 `gfx1034` lifter opcodes): **`78/78` CTests passed (100%)**

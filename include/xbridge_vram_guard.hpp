@@ -1,8 +1,8 @@
 #pragma once
 
-// M4ST-XBridge Drop-In Single-Header 4 GB VRAM Guard & RDNA2 Auto-Profile (MIT)
-// Designed for any Windows D3D12 engine or Xbox Series (d3d12_xs) compatibility layer
-// (e.g. scarlett-layer Apache-2.0) running on 4 GB VRAM GPUs like AMD Radeon RX 6500M.
+// M4ST-XBridge Drop-In Single-Header 4 GB VRAM Guard & Multi-Vendor Auto-Profile (MIT)
+// Designed for Windows D3D12 engines and Xbox Series (d3d12_xs) compatibility layers
+// (e.g. scarlett-layer Apache-2.0) running on 4 GB VRAM GPUs.
 
 #include <dxgi1_6.h>
 #include <wrl/client.h>
@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 
 namespace m4st::xbridge {
 
@@ -61,8 +62,59 @@ public:
         return st;
     }
 
+    [[nodiscard]] const BudgetPolicy& policy() const { return policy_; }
+
 private:
     BudgetPolicy policy_;
+};
+
+// Stateful monitor with hysteresis + optional callback so engines can trim caches/DRS cleanly.
+class VramGuardMonitor {
+public:
+    using PressureCallback = std::function<void(MemoryPressure prev, MemoryPressure next, const BudgetStatus&)>;
+
+    explicit VramGuardMonitor(BudgetPolicy policy = {}, double hysteresis = 0.03)
+        : ctrl_(policy), hysteresis_(hysteresis) {}
+
+    void set_on_pressure_change(PressureCallback cb) { on_change_ = std::move(cb); }
+
+    [[nodiscard]] BudgetStatus update(double os_local_budget_mb, double current_local_usage_mb) {
+        const auto st = ctrl_.evaluate(os_local_budget_mb, current_local_usage_mb);
+        MemoryPressure target = st.pressure;
+        const auto& pol = ctrl_.policy();
+
+        // Apply hysteresis only when relaxing pressure downward to avoid oscillation.
+        if (target < last_pressure_) {
+            if (last_pressure_ == MemoryPressure::OverBudget && st.utilization_ratio >= (1.0 - hysteresis_)) {
+                target = MemoryPressure::OverBudget;
+            } else if (last_pressure_ == MemoryPressure::Critical &&
+                       st.utilization_ratio >= (pol.critical_threshold - hysteresis_)) {
+                target = MemoryPressure::Critical;
+            } else if (last_pressure_ == MemoryPressure::Elevated &&
+                       st.utilization_ratio >= (pol.elevated_threshold - hysteresis_)) {
+                target = MemoryPressure::Elevated;
+            }
+        }
+
+        BudgetStatus effective = st;
+        effective.pressure = target;
+        if (target != last_pressure_) {
+            const MemoryPressure prev = last_pressure_;
+            last_pressure_ = target;
+            if (on_change_) {
+                on_change_(prev, target, effective);
+            }
+        }
+        return effective;
+    }
+
+    [[nodiscard]] MemoryPressure current_pressure() const { return last_pressure_; }
+
+private:
+    VramBudgetController ctrl_;
+    double hysteresis_ = 0.03;
+    MemoryPressure last_pressure_ = MemoryPressure::Nominal;
+    PressureCallback on_change_;
 };
 
 struct RdnaAutoProfile {
@@ -97,6 +149,36 @@ inline RdnaAutoProfile ClassifyAdapterProfile(const DXGI_ADAPTER_DESC1& desc) {
             p.directstorage_staging_mb = 32;
             p.recommended_upscaler = "FSR_3_1_6";
             p.async_compute_recommended = true;
+        }
+    } else if (desc.VendorId == 0x10DEu) {
+        if (vram_mb <= 4608.0) {
+            p.tier_name = "NVIDIA_LowVRAM_4GB";
+            p.safe_vram_ratio = 0.85;
+            p.directstorage_staging_mb = 12;
+            p.recommended_upscaler = "FSR_3_1_6";
+        } else {
+            p.tier_name = "NVIDIA_Desktop";
+            p.safe_vram_ratio = 0.90;
+            p.directstorage_staging_mb = 32;
+            p.recommended_upscaler = "FSR_3_1_6";
+        }
+    } else if (desc.VendorId == 0x8086u) {
+        if (vram_mb <= 1024.0) {
+            p.tier_name = "Intel_IGPU_SharedVRAM";
+            p.safe_vram_ratio = 0.75;
+            p.directstorage_staging_mb = 8;
+            p.recommended_upscaler = "FSR_3_1_6";
+            p.async_compute_recommended = false;
+        } else if (vram_mb <= 4608.0) {
+            p.tier_name = "Intel_Arc_LowVRAM_4GB";
+            p.safe_vram_ratio = 0.85;
+            p.directstorage_staging_mb = 12;
+            p.recommended_upscaler = "FSR_3_1_6";
+        } else {
+            p.tier_name = "Intel_Arc_Desktop";
+            p.safe_vram_ratio = 0.90;
+            p.directstorage_staging_mb = 32;
+            p.recommended_upscaler = "FSR_3_1_6";
         }
     }
     return p;

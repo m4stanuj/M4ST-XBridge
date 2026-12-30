@@ -225,3 +225,9 @@ add_custom_command(TARGET xbridge_tests POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DSTORAGE_CORE_DLL}" "$<TARGET_FILE_DIR:xbridge_tests>/dstoragecore.dll"
 )
 add_test(NAME xbridge_core_unit_tests COMMAND xbridge_tests)
+
+# Header-only drop-in 4 GB VRAM Guard target for external FetchContent consumers
+add_library(xbridge_vram_guard INTERFACE)
+add_library(m4st::vram_guard ALIAS xbridge_vram_guard)
+target_include_directories(xbridge_vram_guard INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_compile_features(xbridge_vram_guard INTERFACE cxx_std_17)

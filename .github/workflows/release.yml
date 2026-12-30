@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release-win-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure & Build Release
+        run: |
+          cmake -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/release --config Release
+
+      - name: Run Unit Tests
+        run: ctest --test-dir build/release --output-on-failure
+
+      - name: Package Portable Bundle & Checksums
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $stage = "dist/M4ST-XBridge-$tag-win-x64"
+          New-Item -ItemType Directory -Path "$stage/include", "$stage/demos", "$stage/examples" -Force | Out-Null
+          Copy-Item build/release/xbridge_bench.exe $stage
+          Copy-Item build/release/*.dll $stage -ErrorAction SilentlyContinue
+          Copy-Item -Recurse build/release/shaders "$stage/shaders" -ErrorAction SilentlyContinue
+          Copy-Item include/xbridge_vram_guard.hpp "$stage/include/"
+          Copy-Item demos/xbridge_dashboard.py "$stage/demos/"
+          Copy-Item examples/dropin_d3d12_vram_guard.cpp "$stage/examples/"
+          Copy-Item README.md, LICENSE $stage
+          $zip = "dist/M4ST-XBridge-$tag-win-x64.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zip -Force
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  M4ST-XBridge-$tag-win-x64.zip" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/M4ST-XBridge-${{ github.ref_name }}-win-x64.zip
+            dist/SHA256SUMS.txt
+          generate_release_notes: true
