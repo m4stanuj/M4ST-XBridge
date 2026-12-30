@@ -3,6 +3,7 @@
 #include "memory/direct_storage_streamer.hpp"
 #include "memory/residency_manager.hpp"
 #include "memory/transient_allocator.hpp"
+#include "xbridge_vram_guard.hpp"
 #include "memory/vram_budget.hpp"
 #include "profiler/amd_adl_telemetry.hpp"
 #include "profiler/telemetry.hpp"
@@ -330,6 +331,22 @@ int main() {
                 }
             }
         }
+    }
+    {
+        DXGI_ADAPTER_DESC1 rx{};
+        rx.VendorId = 0x1002u;
+        rx.DeviceId = 0x743Fu;
+        rx.DedicatedVideoMemory = 4051ULL * 1024ULL * 1024ULL;
+        const auto prof = m4st::xbridge::ClassifyAdapterProfile(rx);
+        XB_CHECK(std::string(prof.tier_name) == "AMD_RDNA2_LowVRAM_4GB");
+        XB_CHECK(prof.directstorage_staging_mb == 12);
+        XB_CHECK(std::string(prof.recommended_upscaler) == "FSR_3_1_6");
+
+        m4st::xbridge::VramBudgetController guard;
+        XB_CHECK(guard.evaluate(3444.0, 1000.0).pressure == m4st::xbridge::MemoryPressure::Nominal);
+        XB_CHECK(guard.evaluate(3444.0, 2300.0).pressure == m4st::xbridge::MemoryPressure::Elevated);
+        XB_CHECK(guard.evaluate(3444.0, 2750.0).pressure == m4st::xbridge::MemoryPressure::Critical);
+        XB_CHECK(guard.evaluate(3444.0, 3000.0).pressure == m4st::xbridge::MemoryPressure::OverBudget);
     }
     std::cout << "All M4ST-XBridge core unit tests passed.\n";
     return 0;

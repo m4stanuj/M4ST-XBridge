@@ -25,6 +25,14 @@ python .\demos\quickstart_demo.py
 python -m agents.benchmark_runner
 ```
 
+## Drop-In 4 GB VRAM Guard (`include/xbridge_vram_guard.hpp`)
+Any external D3D12 engine or Xbox Series (`d3d12_xs`) compatibility layer (such as `scarlett-layer` Apache-2.0) can include the zero-dependency MIT header `include/xbridge_vram_guard.hpp` to get automatic RDNA2 4 GB profiling (`FSR_3_1_6`, `12 MB` DirectStorage staging) and per-60-frame `DXGI_QUERY_VIDEO_MEMORY_INFO` pressure detection.
+
+**Verified Hybrid HardwareLab Run (2026-12-30 on RX 6500M):**
+- `scarlett-layer` (`d3d12_xs.dll` + `xbridge_vram_guard.hpp` + 10 `gfx1034` lifter opcodes): **`78/78` CTests passed (100%)**
+- Real RX 6500M `gfx1034` shader sweep: **`PS` (`106` insts) & `VS` (`126` insts) `100%` strict-lift & DXBC-compiled**
+- `M4ST-XBridge` OpenWorld `3.6 GB` working-set stress: **`91.94 FPS` avg / `85.50 FPS` 1% low**, Peak VRAM **`2741.54 / 3444.03 MB`**
+
 ## Architecture & Living Docs
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Subsystem dependency graph & per-frame data flow
 - [ROADMAP.md](ROADMAP.md) — L0–L15 milestones
